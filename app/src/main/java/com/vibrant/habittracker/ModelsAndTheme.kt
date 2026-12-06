@@ -3,22 +3,22 @@ package com.vibrant.habittracker
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
 // ============================================================================
-// TITANIUM OBSIDIAN COLOR SYSTEM & SANCTUARY READING THEMES
+// 1. TITANIUM VISION GLASS COLOR SYSTEM & SANCTUARY READING THEMES
 // ============================================================================
 object AppColors {
-    val BgDeep = Color(0xFF05070B)
-    val BgSurface = Color(0xFF0B0F17)
-    val BgCard = Color(0xFF121824)
-    val BgCardElevated = Color(0xFF1A2233)
-    val BorderSubtle = Color(0xFF253046)
-    val BorderHighlight = Color(0xFF384766)
+    val BgDeep = Color(0xFF04060B)
+    val BgSurface = Color(0xFF0A0F1A)
+    val BgCard = Color(0xFF111827)
+    val BgCardElevated = Color(0xFF192235)
+    val GlassTopHighlight = Color(0x28FFFFFF)
+    val BorderSubtle = Color(0xFF24314A)
+    val BorderHighlight = Color(0xFF3E5278)
 
     val Platinum = Color(0xFFE2E8F0)
     val MintGlow = Color(0xFF34D399)
@@ -83,9 +83,9 @@ enum class SanctuaryReadingTheme(
     ),
     STUDIO_OBSIDIAN(
         label = "✨ Obsidian",
-        bgHex = 0xFF05070B,
-        cardHex = 0xFF121824,
-        borderHex = 0xFF253046,
+        bgHex = 0xFF04060B,
+        cardHex = 0xFF111827,
+        borderHex = 0xFF24314A,
         primaryTextHex = 0xFFF8FAFC,
         secondaryTextHex = 0xFF94A3B8,
         accentHex = 0xFF38BDF8
@@ -100,7 +100,7 @@ enum class SanctuaryReadingTheme(
 }
 
 // ============================================================================
-// REACTIVE BRAIN MOOD & WIDGET MODELS
+// 2. REACTIVE BRAIN MOOD & WIDGET MODELS
 // ============================================================================
 enum class BrainMoodState(
     val label: String,
@@ -139,7 +139,128 @@ data class BrainMoodSnapshot(
 )
 
 // ============================================================================
-// DARK KNIGHT SENTINEL EVOLUTION, DAILY QUESTS & SYSTEM HEALTH
+// 3. SHADOW BOSS ARENA & TROPHY SHOWCASE MODELS (Replaces Hourly Audit)
+// ============================================================================
+enum class BossArchetype(
+    val title: String,
+    val subtitle: String,
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val tauntQuote: String
+) {
+    PROCRASTINATION_TITAN(
+        title = "Procrastination Titan",
+        subtitle = "Armored Colossus of Delay",
+        primaryHex = 0xFFF43F5E,
+        secondaryHex = 0xFFF97316,
+        tauntQuote = "“Why start now when tomorrow feels easier?”"
+    ),
+    DISTRACTION_HYDRA(
+        title = "Distraction Hydra",
+        subtitle = "Phantom of Endless Feeds",
+        primaryHex = 0xFFA855F7,
+        secondaryHex = 0xFF38BDF8,
+        tauntQuote = "“Just one quick notification check won't hurt…”"
+    ),
+    INERTIA_PHANTOM(
+        title = "Inertia Wraith",
+        subtitle = "Specter of Broken Streaks",
+        primaryHex = 0xFF38BDF8,
+        secondaryHex = 0xFF6366F1,
+        tauntQuote = "“Skip today—nobody is watching anyway.”"
+    ),
+    CHAOS_SOVEREIGN(
+        title = "Chaos Sovereign",
+        subtitle = "Warlord of Scattered Focus",
+        primaryHex = 0xFFF97316,
+        secondaryHex = 0xFFFBBF24,
+        tauntQuote = "“Start five things and finish none.”"
+    ),
+    ENTROPY_OVERLORD(
+        title = "Entropy Overlord",
+        subtitle = "Apex Shadow Boss",
+        primaryHex = 0xFFEC4899,
+        secondaryHex = 0xFFFBBF24,
+        tauntQuote = "“Only unbroken consistency can shatter my armor.”"
+    );
+
+    companion object {
+        fun forBossLevel(level: Int): BossArchetype {
+            val all = entries
+            return all[(level - 1).coerceAtLeast(0) % all.size]
+        }
+    }
+}
+
+@Immutable
+data class BossArenaState(
+    val bossLevel: Int = 1,
+    val bossCurrentHp: Int = 300,
+    val bossMaxHp: Int = 300,
+    val strikeCharges: Int = 2,
+    val pendingLootChests: Int = 0,
+    val bossesDefeated: Int = 0,
+    val totalDamageDealt: Int = 0
+) {
+    val archetype: BossArchetype get() = BossArchetype.forBossLevel(bossLevel)
+
+    val hpFraction: Float
+        get() = if (bossMaxHp <= 0) 0f else (bossCurrentHp.toFloat() / bossMaxHp.toFloat()).coerceIn(0f, 1f)
+}
+
+enum class TrophyBadge(
+    val id: String,
+    val title: String,
+    val description: String,
+    val emoji: String,
+    val accentHex: Long
+) {
+    FIRST_BLOOD(
+        id = "first_blood",
+        title = "First Strike",
+        description = "Unleash your first Arena Strike on a Shadow Boss",
+        emoji = "⚔️",
+        accentHex = 0xFFF43F5E
+    ),
+    BOSS_SLAYER(
+        id = "boss_slayer",
+        title = "Titan Slayer",
+        description = "Defeat a Shadow Boss in the Arena",
+        emoji = "🏆",
+        accentHex = 0xFFFBBF24
+    ),
+    IRON_STREAK(
+        id = "iron_streak",
+        title = "Iron Streak",
+        description = "Reach a 7-day habit streak",
+        emoji = "🔥",
+        accentHex = 0xFFF97316
+    ),
+    GOAL_ARCHITECT(
+        id = "goal_architect",
+        title = "Goal Architect",
+        description = "Log 3 daily work sessions toward your goals",
+        emoji = "🎯",
+        accentHex = 0xFF38BDF8
+    ),
+    NIGHT_SENTINEL(
+        id = "night_sentinel",
+        title = "Armored Sentinel",
+        description = "Evolve your Dark Knight to Mk-III or higher",
+        emoji = "🛡️",
+        accentHex = 0xFFA855F7
+    ),
+    ZEN_MASTER(
+        id = "zen_master",
+        title = "Sanctuary Mind",
+        description = "Save 3 reflections or vault notes",
+        emoji = "🧠",
+        accentHex = 0xFF34D399
+    )
+}
+
+// ============================================================================
+// 4. DARK KNIGHT SENTINEL EVOLUTION, DAILY QUESTS & SYSTEM HEALTH
 // ============================================================================
 enum class CharacterStage(
     val stageNumber: Int,
@@ -271,7 +392,7 @@ data class NotificationHealthStatus(
 }
 
 // ============================================================================
-// GOALS, HOURLY AUDIT, HABITS, TASKS, JOURNAL & VAULT MODELS
+// 5. GOALS, HABITS, TASKS, JOURNAL & VAULT MODELS
 // ============================================================================
 @Immutable
 data class GoalWorkLog(
@@ -324,38 +445,6 @@ data class GoalItem(
     }
 
     fun totalMinutesInvested(): Int = dailyLogs.sumOf { it.minutesSpent }
-}
-
-enum class HourProductivityStatus(
-    val label: String,
-    val shortBadge: String,
-    val xpDelta: Int,
-    val scoreDelta: Int,
-    val colorHex: Long
-) {
-    PEAK_FLOW("🔥 Peak Flow / Deep Work", "+25 XP", 25, 15, 0xFF34D399),
-    PRODUCTIVE("✅ Productive / Useful", "+15 XP", 15, 10, 0xFF38BDF8),
-    NEUTRAL("☕ Rest / Recharge", "0 XP", 0, 2, 0xFF94A3B8),
-    LOW_FOCUS("⚠️ Distracted / Slow", "-15 XP", -15, -10, 0xFFF97316),
-    TIME_WASTED("💀 Wasted / Doomscroll", "-30 XP", -30, -20, 0xFFF43F5E);
-
-    val color: Color get() = Color(colorHex)
-}
-
-@Immutable
-data class HourlyLogItem(
-    val id: String = UUID.randomUUID().toString(),
-    val date: String = LocalDate.now().toString(),
-    val hour24: Int,
-    val activityNote: String,
-    val status: HourProductivityStatus
-) {
-    fun formattedHourRange(): String {
-        val start = LocalTime.of(hour24.coerceIn(0, 23), 0)
-        val end = start.plusHours(1)
-        val fmt = DateTimeFormatter.ofPattern("hh:mm a")
-        return "${start.format(fmt)} - ${end.format(fmt)}"
-    }
 }
 
 enum class HabitType(val label: String) {
