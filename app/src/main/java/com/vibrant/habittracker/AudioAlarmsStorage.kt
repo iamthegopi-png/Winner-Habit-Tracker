@@ -28,12 +28,17 @@ import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.exp
@@ -41,7 +46,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ============================================================================
-// 1. LOW-BATTERY SOUND & SOOTHING AMBIENT SOUNDSCAPE ENGINE
+// 1. LOW-BATTERY SOUND, AMBIENT SOUNDSCAPE & BOSS ARENA SFX ENGINE
 // ============================================================================
 object CelebrationSoundEngine {
 
@@ -150,7 +155,7 @@ object CelebrationSoundEngine {
         if (customSoundUri.isNotBlank()) {
             try {
                 stopActiveCustomSound()
-                triggerHaptics(context, isLevelUp = true)
+                triggerHaptics(context, isStrong = true)
 
                 val uri = Uri.parse(customSoundUri)
                 val player = MediaPlayer().apply {
@@ -175,7 +180,6 @@ object CelebrationSoundEngine {
                 }
                 activeMediaPlayer = player
 
-                // Auto-stop after 10 seconds to prevent full songs from draining battery
                 mainHandler.postDelayed({
                     try {
                         if (player.isPlaying) {
@@ -187,7 +191,6 @@ object CelebrationSoundEngine {
                 }, 10_000L)
                 return
             } catch (_: Exception) {
-                // Fall back to synthesized studio chime if file is unavailable
             }
         }
 
@@ -213,7 +216,7 @@ object CelebrationSoundEngine {
     }
 
     fun playCelebrationFanfare(context: Context, isLevelUp: Boolean = false) {
-        triggerHaptics(context, isLevelUp)
+        triggerHaptics(context, isStrong = isLevelUp)
         val notes = if (isLevelUp) {
             listOf(
                 Triple(523.25, 0.00, 0.36),
@@ -237,7 +240,7 @@ object CelebrationSoundEngine {
     }
 
     fun playMotivationalReminderSound(context: Context) {
-        triggerHaptics(context, isLevelUp = true)
+        triggerHaptics(context, isStrong = true)
         val chord = listOf(
             Triple(440.00, 0.00, 0.48),
             Triple(554.37, 0.11, 0.48),
@@ -248,14 +251,48 @@ object CelebrationSoundEngine {
         playSynthesizedSequence(notes = chord, durationSeconds = 1.35)
     }
 
-    fun playPenaltyDrainSound(context: Context) {
-        triggerHaptics(context, isLevelUp = false)
-        val drain = listOf(
-            Triple(392.00, 0.00, 0.30),
-            Triple(349.23, 0.12, 0.30),
-            Triple(293.66, 0.24, 0.45)
+    fun playBossStrikeSound(
+        context: Context,
+        isCritical: Boolean,
+        isBossDefeated: Boolean
+    ) {
+        triggerHaptics(context, isStrong = isCritical || isBossDefeated)
+        val notes = when {
+            isBossDefeated -> listOf(
+                Triple(196.00, 0.00, 0.28),
+                Triple(392.00, 0.06, 0.32),
+                Triple(587.33, 0.14, 0.38),
+                Triple(783.99, 0.22, 0.48),
+                Triple(1174.66, 0.30, 0.72)
+            )
+            isCritical -> listOf(
+                Triple(220.00, 0.00, 0.20),
+                Triple(659.25, 0.04, 0.26),
+                Triple(987.77, 0.09, 0.38)
+            )
+            else -> listOf(
+                Triple(185.00, 0.00, 0.18),
+                Triple(370.00, 0.04, 0.22)
+            )
+        }
+        val duration = when {
+            isBossDefeated -> 1.15
+            isCritical -> 0.55
+            else -> 0.35
+        }
+        playSynthesizedSequence(notes = notes, durationSeconds = duration)
+    }
+
+    fun playLootChestSound(context: Context) {
+        triggerHaptics(context, isStrong = true)
+        val sparkleChord = listOf(
+            Triple(659.25, 0.00, 0.32),
+            Triple(830.61, 0.07, 0.34),
+            Triple(987.77, 0.14, 0.40),
+            Triple(1318.51, 0.21, 0.65),
+            Triple(1567.98, 0.28, 0.75)
         )
-        playSynthesizedSequence(notes = drain, durationSeconds = 0.75)
+        playSynthesizedSequence(notes = sparkleChord, durationSeconds = 1.15)
     }
 
     private fun playSynthesizedSequence(
@@ -275,7 +312,7 @@ object CelebrationSoundEngine {
                     for ((freq, start, dur) in notes) {
                         if (t >= start && t <= start + dur) {
                             val localT = t - start
-                            val attack = (localT / 0.015).coerceAtMost(1.0)
+                            val attack = (localT / 0.012).coerceAtMost(1.0)
                             val decay = exp(-3.6 * localT)
                             val wave = sin(2.0 * PI * freq * localT) +
                                 0.30 * sin(2.0 * PI * freq * 2.0 * localT)
@@ -317,7 +354,7 @@ object CelebrationSoundEngine {
         }.start()
     }
 
-    private fun triggerHaptics(context: Context, isLevelUp: Boolean) {
+    private fun triggerHaptics(context: Context, isStrong: Boolean) {
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -326,15 +363,15 @@ object CelebrationSoundEngine {
                 @Suppress("DEPRECATION")
                 context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-            val timings = if (isLevelUp) {
-                longArrayOf(0, 35, 35, 55, 35, 95)
+            val timings = if (isStrong) {
+                longArrayOf(0, 35, 30, 55, 30, 90)
             } else {
-                longArrayOf(0, 30, 35, 60)
+                longArrayOf(0, 28, 30, 50)
             }
-            val amps = if (isLevelUp) {
-                intArrayOf(0, 160, 0, 200, 0, 255)
+            val amps = if (isStrong) {
+                intArrayOf(0, 175, 0, 210, 0, 255)
             } else {
-                intArrayOf(0, 150, 0, 255)
+                intArrayOf(0, 145, 0, 220)
             }
             vibrator.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
         } catch (_: Exception) {
@@ -348,10 +385,10 @@ object CelebrationSoundEngine {
 object ReminderScheduler {
 
     private val motivationalQuotes = listOf(
-        "Keep your mind sharp—finish today's habits before nightfall.",
+        "Charge an Arena Strike—finish today's habits before nightfall.",
         "Every completed rep strengthens your armor. No shortcuts, pure focus.",
         "Your goals depend on today's work block. Start with 2 focused minutes.",
-        "Guard the hour. Consistency turns ambition into reality."
+        "Keep your Brain Mood glowing emerald—execute your next win now."
     )
 
     fun scheduleReminder(
@@ -567,7 +604,7 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                     isReminder = true
                 )
 
-                val channelId = "alpha_studio_alerts_v7"
+                val channelId = "alpha_studio_alerts_v8"
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val channel = NotificationChannel(
@@ -598,7 +635,7 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                     .setContentText(quote)
                     .setStyle(
                         NotificationCompat.BigTextStyle()
-                            .bigText("$quote\nTap to keep your Brain Mood thriving!")
+                            .bigText("$quote\nTap to earn Arena Strike Charges & boost your Brain Mood!")
                     )
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -656,16 +693,25 @@ class BootAndAlarmRescheduleReceiver : BroadcastReceiver() {
 }
 
 // ============================================================================
-// 3. LOCAL JSON STORAGE & GOOGLE DRIVE BACKUP MANAGER
+// 3. HARDENED ATOMIC FILE DATA CENTER & GOOGLE DRIVE BACKUP ENGINE
 // ============================================================================
 class StudioStorageManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("aura_studio_vault_v2", Context.MODE_PRIVATE)
+    private val primaryVaultFile = File(context.filesDir, "alpha_studio_vault_v8.json")
+    private val backupVaultFile = File(context.filesDir, "alpha_studio_vault_v8.bak")
+    private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v8.tmp")
+
+    companion object {
+        private val fileIoLock = Any()
+    }
 
     fun saveFullState(
         xp: Int,
         streakShields: Int,
         claimedQuests: Set<String> = emptySet(),
+        bossArena: BossArenaState = BossArenaState(),
+        unlockedTrophyIds: Set<String> = emptySet(),
         googleEmail: String?,
         autoBackup: Boolean,
         readingTheme: SanctuaryReadingTheme = SanctuaryReadingTheme.WARM_SEPIA,
@@ -674,7 +720,6 @@ class StudioStorageManager(private val context: Context) {
         habits: List<Habit>,
         todos: List<TodoTask>,
         goals: List<GoalItem>,
-        hourlyLogs: List<HourlyLogItem>,
         journals: List<JournalEntry>,
         notes: List<NotebookEntry>
     ): String {
@@ -682,20 +727,22 @@ class StudioStorageManager(private val context: Context) {
             xp = xp,
             streakShields = streakShields,
             claimedQuests = claimedQuests,
+            bossArena = bossArena,
+            unlockedTrophyIds = unlockedTrophyIds,
             habits = habits,
             todos = todos,
             goals = goals,
-            hourlyLogs = hourlyLogs,
             journals = journals,
             notes = notes
         )
 
         val compactJson = root.toString()
+        writeJsonAtomically(compactJson)
+
         val nowFormatted = LocalDateTime.now()
             .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"))
 
         prefs.edit()
-            .putString("master_state_json", compactJson)
             .putString("google_email", googleEmail)
             .putBoolean("auto_backup", autoBackup)
             .putString("reading_theme", readingTheme.name)
@@ -711,7 +758,97 @@ class StudioStorageManager(private val context: Context) {
         return compactJson
     }
 
-    fun getSavedJson(): String? = prefs.getString("master_state_json", null)
+    /**
+     * Crash-safe atomic write:
+     * 1. Write & fsync to .tmp file
+     * 2. Roll previous healthy vault to .bak
+     * 3. Atomically replace primary .json with .tmp
+     */
+    private fun writeJsonAtomically(jsonContent: String) {
+        synchronized(fileIoLock) {
+            try {
+                FileOutputStream(tempVaultFile).use { fos ->
+                    fos.write(jsonContent.toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                if (primaryVaultFile.exists() && primaryVaultFile.length() > 2L) {
+                    try {
+                        Files.copy(
+                            primaryVaultFile.toPath(),
+                            backupVaultFile.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+                try {
+                    Files.move(
+                        tempVaultFile.toPath(),
+                        primaryVaultFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    Files.move(
+                        tempVaultFile.toPath(),
+                        primaryVaultFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+            } catch (_: Exception) {
+                // Emergency fallback to SharedPreferences if internal file storage is restricted
+                prefs.edit().putString("master_state_json", jsonContent).apply()
+            }
+        }
+    }
+
+    /**
+     * Self-healing read pipeline:
+     * Primary Atomic Vault -> Rolling .bak Recovery -> Legacy v7 SharedPreferences Migration.
+     */
+    fun getSavedJson(): String? {
+        synchronized(fileIoLock) {
+            readValidatedFile(primaryVaultFile)?.let { return it }
+
+            readValidatedFile(backupVaultFile)?.let { recovered ->
+                writeJsonAtomically(recovered)
+                return recovered
+            }
+
+            val legacyJson = prefs.getString("master_state_json", null)
+            if (!legacyJson.isNullOrBlank()) {
+                try {
+                    JSONObject(legacyJson)
+                    writeJsonAtomically(legacyJson)
+                    return legacyJson
+                } catch (_: Exception) {
+                }
+            }
+            return null
+        }
+    }
+
+    private fun readValidatedFile(file: File): String? {
+        if (!file.exists() || file.length() <= 2L) return null
+        return try {
+            val content = file.readText(Charsets.UTF_8)
+            JSONObject(content) // Integrity check before returning
+            content
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getStorageHealthSummary(): String {
+        val sizeKb = if (primaryVaultFile.exists()) {
+            String.format(Locale.US, "%.1f KB", primaryVaultFile.length() / 1024f)
+        } else {
+            "Initializing"
+        }
+        val backupStatus = if (backupVaultFile.exists()) "Auto-Backup Ready ✓" else "First Save Pending"
+        return "Atomic File Vault ($sizeKb) • $backupStatus"
+    }
 
     fun getGoogleEmail(): String? = prefs.getString("google_email", null)
 
@@ -854,8 +991,11 @@ class StudioStorageManager(private val context: Context) {
 
             if (completedHabitTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 35)
+                val arenaObj = root.optJSONObject("bossArena") ?: JSONObject()
+                arenaObj.put("strikeCharges", arenaObj.optInt("strikeCharges", 2) + 1)
+                root.put("bossArena", arenaObj)
             }
-            prefs.edit().putString("master_state_json", root.toString()).apply()
+            writeJsonAtomically(root.toString())
             return completedHabitTitle?.let { it to soundUri }
         } catch (_: Exception) {
             return null
@@ -888,8 +1028,11 @@ class StudioStorageManager(private val context: Context) {
 
             if (newlyCompletedTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 25)
+                val arenaObj = root.optJSONObject("bossArena") ?: JSONObject()
+                arenaObj.put("strikeCharges", arenaObj.optInt("strikeCharges", 2) + 1)
+                root.put("bossArena", arenaObj)
             }
-            prefs.edit().putString("master_state_json", root.toString()).apply()
+            writeJsonAtomically(root.toString())
             return newlyCompletedTitle?.let { it to soundUri }
         } catch (_: Exception) {
             return null
@@ -921,19 +1064,32 @@ class StudioStorageManager(private val context: Context) {
         xp: Int,
         streakShields: Int,
         claimedQuests: Set<String>,
+        bossArena: BossArenaState,
+        unlockedTrophyIds: Set<String>,
         habits: List<Habit>,
         todos: List<TodoTask>,
         goals: List<GoalItem>,
-        hourlyLogs: List<HourlyLogItem>,
         journals: List<JournalEntry>,
         notes: List<NotebookEntry>
     ): JSONObject {
         val root = JSONObject()
-        root.put("schemaVersion", 9)
+        root.put("schemaVersion", 10)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("xp", xp)
         root.put("streakShields", streakShields)
         root.put("claimedQuests", JSONArray(claimedQuests.toList()))
+        root.put("unlockedTrophyIds", JSONArray(unlockedTrophyIds.toList()))
+
+        val arenaObj = JSONObject().apply {
+            put("bossLevel", bossArena.bossLevel)
+            put("bossCurrentHp", bossArena.bossCurrentHp)
+            put("bossMaxHp", bossArena.bossMaxHp)
+            put("strikeCharges", bossArena.strikeCharges)
+            put("pendingLootChests", bossArena.pendingLootChests)
+            put("bossesDefeated", bossArena.bossesDefeated)
+            put("totalDamageDealt", bossArena.totalDamageDealt)
+        }
+        root.put("bossArena", arenaObj)
 
         val habitsArr = JSONArray()
         habits.forEach { h ->
@@ -1026,20 +1182,6 @@ class StudioStorageManager(private val context: Context) {
             )
         }
         root.put("goals", goalsArr)
-
-        val hourlyArr = JSONArray()
-        hourlyLogs.forEach { hl ->
-            hourlyArr.put(
-                JSONObject().apply {
-                    put("id", hl.id)
-                    put("date", hl.date)
-                    put("hour24", hl.hour24)
-                    put("activityNote", hl.activityNote)
-                    put("status", hl.status.name)
-                }
-            )
-        }
-        root.put("hourlyLogs", hourlyArr)
 
         val journalsArr = JSONArray()
         journals.forEach { j ->
