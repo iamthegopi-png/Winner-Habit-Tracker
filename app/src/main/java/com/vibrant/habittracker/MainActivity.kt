@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     onSurface = AppColors.TextPrimary
                 )
             ) {
-                AlphaMindStateStudioApp(resumeTick = resumeSignal.intValue)
+                AlphaApexArenaApp(resumeTick = resumeSignal.intValue)
             }
         }
     }
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AlphaMindStateStudioApp(
+fun AlphaApexArenaApp(
     resumeTick: Int,
     vm: HabitTrackerViewModel = viewModel()
 ) {
@@ -111,6 +111,7 @@ fun AlphaMindStateStudioApp(
         }
     }
 
+    // 0 = Habits, 1 = Goals, 2 = Tasks, 3 = Boss Arena, 4 = Sanctuary
     var currentTab by remember { mutableIntStateOf(0) }
     var showSentinelModal by remember { mutableStateOf(false) }
     var showBrainWidgetStudio by remember { mutableStateOf(false) }
@@ -122,6 +123,8 @@ fun AlphaMindStateStudioApp(
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
     val skyColors = rememberTimeOfDayAmbientColors()
+    val arenaState = vm.bossArenaState.value
+    val arenaBadgeCount = arenaState.strikeCharges + arenaState.pendingLootChests
 
     Box(
         modifier = Modifier
@@ -142,12 +145,16 @@ fun AlphaMindStateStudioApp(
                     },
                     onOpenTimer = { showFocusTimerModal = true },
                     onOpenAnalytics = { showAnalyticsSheet = true },
-                    onOpenCloud = { showCloudVaultModal = true }
+                    onOpenCloud = {
+                        vm.refreshNotificationHealth(context)
+                        showCloudVaultModal = true
+                    }
                 )
             },
             bottomBar = {
                 StudioTitaniumBottomDock(
                     currentTab = currentTab,
+                    arenaBadgeCount = arenaBadgeCount,
                     onSelectTab = { currentTab = it }
                 )
             }
@@ -217,7 +224,7 @@ fun AlphaMindStateStudioApp(
                                 showFocusTimerModal = true
                             }
                         )
-                        3 -> StudioDayProductivityAuditSection(vm = vm)
+                        3 -> StudioBossArenaSection(vm = vm)
                         else -> StudioSanctuaryHubSection(vm = vm)
                     }
                 }
