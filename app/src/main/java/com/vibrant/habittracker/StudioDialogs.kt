@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -89,8 +90,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -109,13 +108,10 @@ fun NotificationAndBatteryShieldDialog(
     val health = vm.notificationHealth.value
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = AppColors.BgCard,
-            shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(
-                width = 1.2.dp,
-                color = if (health.allHealthy) AppColors.MintGlow else AppColors.SolarGold
-            ),
+        StudioGlassCard(
+            cornerRadius = 26.dp,
+            accentColor = if (health.allHealthy) AppColors.MintGlow else AppColors.SolarGold,
+            accentAlpha = 0.8f,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -313,7 +309,7 @@ fun ShieldCheckItemRow(
 }
 
 // ============================================================================
-// 2. CUSTOM PHONE AUDIO PICKER ROW (Used in Habit & Task Dialogs)
+// 2. CUSTOM PHONE AUDIO PICKER ROW (Used in Habit & Mission Dialogs)
 // ============================================================================
 @Composable
 fun CustomAudioPickerRow(
@@ -888,7 +884,7 @@ fun LogDailyGoalWorkDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = goal.accentColor)
             ) {
-                Text("Log Progress", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Log Progress (+2 ⚔️)", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -898,7 +894,7 @@ fun LogDailyGoalWorkDialog(
 }
 
 // ============================================================================
-// 5. MISSION (TASK), HOURLY AUDIT, JOURNAL & VAULT DIALOGS
+// 5. MISSION (TASK), JOURNAL & KNOWLEDGE VAULT DIALOGS
 // ============================================================================
 @Composable
 fun StudioAddOrEditTodoDialog(
@@ -1051,100 +1047,6 @@ fun StudioAddOrEditTodoDialog(
 }
 
 @Composable
-fun LogHourActivityDialog(
-    hour24: Int,
-    existingLog: HourlyLogItem?,
-    onDismiss: () -> Unit,
-    onSave: (String, HourProductivityStatus) -> Unit,
-    onDelete: () -> Unit
-) {
-    val start = LocalTime.of(hour24, 0)
-    val fmt = DateTimeFormatter.ofPattern("hh:00 a")
-    val rangeLabel = "${start.format(fmt)} - ${start.plusHours(1).format(fmt)}"
-    var note by remember { mutableStateOf(existingLog?.activityNote ?: "") }
-    var status by remember { mutableStateOf(existingLog?.status ?: HourProductivityStatus.PEAK_FLOW) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AppColors.BgCard,
-        title = {
-            Text(
-                text = "⏰ Audit Hour: $rangeLabel",
-                color = AppColors.TextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("What did you do during this hour?") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
-                Text(
-                    text = "Productivity Rating (Impacts Score & XP):",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HourProductivityStatus.entries.forEach { st ->
-                        val selected = status == st
-                        Surface(
-                            color = if (selected) st.color.copy(alpha = 0.2f) else AppColors.BgCardElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (selected) st.color else AppColors.BorderSubtle),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { status = st }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = st.label,
-                                    color = if (selected) st.color else AppColors.TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = st.shortBadge,
-                                    color = st.color,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(note, status) },
-                colors = ButtonDefaults.buttonColors(containerColor = status.color)
-            ) {
-                Text("Save Hour", color = Color.Black, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            Row {
-                if (existingLog != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Clear", color = AppColors.CrimsonRose)
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        }
-    )
-}
-
-@Composable
 fun StudioCreateOrEditJournalDialog(
     entryToEdit: JournalEntry?,
     onDismiss: () -> Unit,
@@ -1172,9 +1074,10 @@ fun StudioCreateOrEditJournalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            color = AppColors.BgCard,
-            shape = RoundedCornerShape(26.dp),
+        StudioGlassCard(
+            cornerRadius = 26.dp,
+            accentColor = AppColors.MintGlow,
+            accentAlpha = 0.55f,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp)
@@ -1427,7 +1330,7 @@ fun StudioCreateOrEditNoteDialog(
 }
 
 // ============================================================================
-// 6. SOOTHING FOCUS STUDIO, ANALYTICS & GOOGLE DRIVE BACKUP MODALS
+// 6. SOOTHING FOCUS STUDIO, ANALYTICS & ATOMIC DATA VAULT BACKUP MODALS
 // ============================================================================
 @Composable
 fun FocusTimerStudioDialog(
@@ -1467,10 +1370,10 @@ fun FocusTimerStudioDialog(
     )
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = AppColors.BgCard,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.2.dp, AppColors.CyberCyan),
+        StudioGlassCard(
+            cornerRadius = 28.dp,
+            accentColor = AppColors.CyberCyan,
+            accentAlpha = 0.78f,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1651,6 +1554,8 @@ fun StudioAnalyticsModal(
     vm: HabitTrackerViewModel,
     onDismiss: () -> Unit
 ) {
+    val arena = vm.bossArenaState.value
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1708,11 +1613,38 @@ fun StudioAnalyticsModal(
                     )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatBox(
+                        Modifier.weight(1f),
+                        "⚔️",
+                        "${arena.bossesDefeated}",
+                        "Bosses Slain",
+                        AppColors.CrimsonRose
+                    )
+                    StatBox(
+                        Modifier.weight(1f),
+                        "🏆",
+                        "${vm.unlockedTrophyIds.size}/${TrophyBadge.entries.size}",
+                        "Trophies",
+                        AppColors.SolarGold
+                    )
+                    StatBox(
+                        Modifier.weight(1f),
+                        "⚡",
+                        "Lv.${vm.userLevel}",
+                        "${vm.userXp.intValue} XP",
+                        AppColors.ElectricViolet
+                    )
+                }
+
                 vm.habits.forEach { habit ->
-                    Surface(
-                        color = AppColors.BgCard,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(0.8.dp, AppColors.BorderSubtle),
+                    StudioGlassCard(
+                        cornerRadius = 18.dp,
+                        accentColor = habit.accentColor,
+                        accentAlpha = 0.4f,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -1749,11 +1681,11 @@ fun StatBox(
     label: String,
     accent: Color
 ) {
-    Surface(
+    StudioGlassCard(
         modifier = modifier,
-        color = AppColors.BgCard,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.4f))
+        cornerRadius = 18.dp,
+        accentColor = accent,
+        accentAlpha = 0.5f
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(icon, fontSize = 20.sp)
@@ -1806,15 +1738,51 @@ fun GoogleDriveBackupVaultDialog(
         onDismissRequest = onDismiss,
         containerColor = AppColors.BgCard,
         title = {
-            Text("☁️ Google Drive Backup", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
+            Text("☁️ Atomic Data Center & Backup", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Local Crash-Proof Atomic Vault Health Status
+                Surface(
+                    color = AppColors.MintGlow.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.9.dp, AppColors.MintGlow.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = AppColors.MintGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "LOCAL CRASH-PROOF DATA VAULT",
+                                color = AppColors.MintGlow,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = vm.storageHealthText.value,
+                                color = AppColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
                 Text(
-                    text = "All habits, goals, daily work logs, Brain Mood preferences, custom sounds, audits, tasks, and notes are securely backed up.",
+                    text = "All habits, goals, Boss Arena progress, trophies, Brain Mood themes, custom sounds, tasks, and notes are atomically staged with rolling .bak recovery.",
                     color = AppColors.TextSecondary,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
+
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -1825,7 +1793,7 @@ fun GoogleDriveBackupVaultDialog(
                 Text("Last Sync: ${vm.lastCloudBackup.value}", color = AppColors.MintGlow, fontSize = 12.sp)
 
                 OutlinedButton(
-                    onClick = { exportLauncher.launch("AlphaStudio_v7_Backup.json") },
+                    onClick = { exportLauncher.launch("AlphaStudio_v8_Backup.json") },
                     modifier = Modifier.fillMaxWidth(),
                     border = BorderStroke(1.dp, AppColors.MintGlow)
                 ) {
