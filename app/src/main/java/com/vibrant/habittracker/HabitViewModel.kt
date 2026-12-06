@@ -18,19 +18,26 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.random.Random
 
 class HabitTrackerViewModel : ViewModel() {
 
-    // Core Data Collections
+    // Core Data Collections (Hourly tracking cleanly removed)
     val habits = mutableStateListOf<Habit>()
     val todos = mutableStateListOf<TodoTask>()
     val goals = mutableStateListOf<GoalItem>()
-    val hourlyLogs = mutableStateListOf<HourlyLogItem>()
     val journals = mutableStateListOf<JournalEntry>()
     val notes = mutableStateListOf<NotebookEntry>()
     val claimedQuestKeys = mutableStateListOf<String>()
+    val unlockedTrophyIds = mutableStateListOf<String>()
+
+    // Shadow Boss Arena State & Hit Feedback Signals
+    val bossArenaState = mutableStateOf(BossArenaState())
+    val lastStrikeSignal = mutableIntStateOf(0)
+    val lastStrikeDamage = mutableIntStateOf(0)
+    val lastStrikeWasCrit = mutableStateOf(false)
+    val strikesUnleashedToday = mutableIntStateOf(0)
 
     // Filters & Display Settings
     val selectedTimeOfDay = mutableStateOf(TimeOfDay.ALL)
@@ -57,7 +64,7 @@ class HabitTrackerViewModel : ViewModel() {
     val userRankTitle: String
         get() = cachedCharacterStats.value.stage.title
 
-    // Cached Computed Snapshots (Prevents recomputation during 120fps scrolling)
+    // Cached Computed Snapshots (120fps Scrolling & Low Battery)
     val cachedCharacterStats = mutableStateOf(
         AlphaCharacterStats(
             stage = CharacterStage.STAGE_2_SENTINEL,
@@ -93,6 +100,7 @@ class HabitTrackerViewModel : ViewModel() {
             scheduledRemindersCount = 0
         )
     )
+    val storageHealthText = mutableStateOf("Atomic File Vault Active")
 
     // Focus Timer State
     val activeFocusTitle = mutableStateOf("Deep Focus Session")
@@ -118,19 +126,143 @@ class HabitTrackerViewModel : ViewModel() {
     private var isInitialized = false
 
     private val studioMotivationalPrinciples = listOf(
-        "“No shortcuts exist in mastery—only the work you log today.”",
-        "“Keep your mind sharp. Finish your daily wins before the sun sets.”",
-        "“Protect your focus hours as fiercely as your long-term goals.”",
+        "“No shortcuts exist in mastery—only the work you finish today.”",
+        "“Every completed habit charges a strike against procrastination.”",
+        "“Protect your focus blocks as fiercely as your long-term goals.”",
         "“Deadlines don't move for hesitation. Log one focused session now.”",
         "“Calm focus beats frantic energy. Breathe, lock in, and execute.”",
         "“Quiet consistency outperforms loud bursts of motivation every week.”"
     )
 
     // ========================================================================
-    // CACHED METRICS, AMBIENT SOUND & HEALTH CHECKS
+    // 1. BOSS ARENA COMBAT, LOOT CHESTS & TROPHY ENGINE
+    // ========================================================================
+    private fun grantStrikeCharges(amount: Int) {
+        if (amount <= 0) return
+        val cur = bossArenaState.value
+        bossArenaState.value = cur.copy(
+            strikeCharges = (cur.strikeCharges + amount).coerceAtMost(25)
+        )
+    }
+
+    fun unleashBossStrike(context: Context) {
+        val current = bossArenaState.value
+        if (current.strikeCharges <= 0) {
+            Toast.makeText(
+                context,
+                "Complete a Habit, Mission, or Goal session to earn Strike Charges!",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val stats = cachedCharacterStats.value
+        val isCrit = Random.nextFloat() < 0.30f
+        val baseDamage = 55 + (stats.level * 9) + (stats.combatPower / 45)
+        val comboBoosted = (baseDamage * stats.comboMultiplier).toInt()
+        val damage = if (isCrit) (comboBoosted * 1.65f).toInt() else comboBoosted
+
+        val remainingHp = current.bossCurrentHp - damage
+        val defeated = remainingHp <= 0
+
+        lastStrikeDamage.intValue = damage
+        lastStrikeWasCrit.value = isCrit
+        lastStrikeSignal.intValue += 1
+        strikesUnleashedToday.intValue += 1
+
+        if (defeated) {
+            val nextLevel = current.bossLevel + 1
+            val nextMaxHp = 300 + ((nextLevel - 1) * 140)
+            val defeatedName = current.archetype.title
+
+            bossArenaState.value = current.copy(
+                bossLevel = nextLevel,
+                bossCurrentHp = nextMaxHp,
+                bossMaxHp = nextMaxHp,
+                strikeCharges = current.strikeCharges - 1,
+                pendingLootChests = current.pendingLootChests + 1,
+                bossesDefeated = current.bossesDefeated + 1,
+                totalDamageDealt = current.totalDamageDealt + damage
+            )
+
+            evaluateAndUnlockTrophies()
+            CelebrationSoundEngine.playBossStrikeSound(
+                context = context,
+                isCritical = isCrit,
+                isBossDefeated = true
+            )
+            awardXpAndCelebrate(
+                context = context,
+                title = "🏆 $defeatedName VANQUISHED!",
+                subtitle = "Loot Chest unlocked! Open it in the Arena for bonus rewards.",
+                xpEarned = 110,
+                playDefaultSound = false
+            )
+        } else {
+            bossArenaState.value = current.copy(
+                bossCurrentHp = remainingHp,
+                strikeCharges = current.strikeCharges - 1,
+                totalDamageDealt = current.totalDamageDealt + damage
+            )
+            evaluateAndUnlockTrophies()
+            refreshCachedMetrics()
+            CelebrationSoundEngine.playBossStrikeSound(
+                context = context,
+                isCritical = isCrit,
+                isBossDefeated = false
+            )
+            persistStateAsync(context)
+        }
+    }
+
+    fun openLootChest(context: Context) {
+        val current = bossArenaState.value
+        if (current.pendingLootChests <= 0) return
+
+        val bonusXp = 95 + (current.bossLevel * 15)
+        bossArenaState.value = current.copy(
+            pendingLootChests = current.pendingLootChests - 1,
+            strikeCharges = current.strikeCharges + 1
+        )
+        streakShields.intValue += 1
+
+        CelebrationSoundEngine.playLootChestSound(context)
+        awardXpAndCelebrate(
+            context = context,
+            title = "🎁 VICTORY CHEST OPENED!",
+            subtitle = "+$bonusXp XP • +1 Streak Shield • +1 Bonus Strike Charge",
+            xpEarned = bonusXp,
+            playDefaultSound = false
+        )
+    }
+
+    private fun evaluateAndUnlockTrophies() {
+        val arena = bossArenaState.value
+        val peakStreak = habits.maxOfOrNull { it.bestStreak() } ?: 0
+        val totalGoalSessions = goals.sumOf { it.dailyLogs.size }
+        val totalMindEntries = journals.size + notes.size
+        val stageNum = cachedCharacterStats.value.stage.stageNumber
+
+        fun unlock(badge: TrophyBadge, condition: Boolean) {
+            if (condition && !unlockedTrophyIds.contains(badge.id)) {
+                unlockedTrophyIds.add(badge.id)
+            }
+        }
+
+        unlock(TrophyBadge.FIRST_BLOOD, arena.totalDamageDealt > 0)
+        unlock(TrophyBadge.BOSS_SLAYER, arena.bossesDefeated >= 1)
+        unlock(TrophyBadge.IRON_STREAK, peakStreak >= 7)
+        unlock(TrophyBadge.GOAL_ARCHITECT, totalGoalSessions >= 3)
+        unlock(TrophyBadge.NIGHT_SENTINEL, stageNum >= 3)
+        unlock(TrophyBadge.ZEN_MASTER, totalMindEntries >= 3)
+    }
+
+    // ========================================================================
+    // 2. CACHED METRICS, AMBIENT SOUND & HEALTH CHECKS
     // ========================================================================
     fun refreshCachedMetrics() {
         cachedCharacterStats.value = computeCharacterStats()
+        evaluateAndUnlockTrophies()
         cachedTodayScore.intValue = getDailyProductivityScore(LocalDate.now())
         cachedDailyQuests.value = computeDailyQuests()
         cachedBrainSnapshot.value = BrainMoodCalculator.evaluate(
@@ -153,6 +285,7 @@ class HabitTrackerViewModel : ViewModel() {
 
     fun refreshNotificationHealth(context: Context) {
         notificationHealth.value = ReminderScheduler.checkHealth(context)
+        storageHealthText.value = StudioStorageManager(context).getStorageHealthSummary()
     }
 
     fun triggerNewHeroMotivation(context: Context) {
@@ -170,16 +303,26 @@ class HabitTrackerViewModel : ViewModel() {
         if (quest.grantsShield) {
             streakShields.intValue += 1
         }
+        grantStrikeCharges(1)
         awardXpAndCelebrate(
             context = context,
             title = "${quest.emoji} Daily Quest Complete",
-            subtitle = "${quest.title} • +${quest.rewardXp} XP${if (quest.grantsShield) " & +1 Shield" else ""}",
+            subtitle = "${quest.title} • +${quest.rewardXp} XP & +1 Strike Charge",
             xpEarned = quest.rewardXp
         )
     }
 
+    fun getDailyProductivityScore(date: LocalDate = selectedDate.value): Int {
+        val habitsDone = habits.count { it.isCompletedOn(date) }
+        val habitScore = if (habits.isEmpty()) 45 else ((habitsDone.toFloat() / habits.size) * 52f).toInt()
+        val taskScore = (todos.count { it.isCompleted } * 8).coerceAtMost(28)
+        val goalBonus = if (goals.any { it.workedToday(date) }) 14 else 0
+        val arenaBonus = if (strikesUnleashedToday.intValue > 0) 6 else 0
+        return (habitScore + taskScore + goalBonus + arenaBonus).coerceIn(0, 100)
+    }
+
     // ========================================================================
-    // GOAL ACHIEVEMENT & DAILY WORK LOGGING
+    // 3. GOAL ACHIEVEMENT & DAILY WORK LOGGING
     // ========================================================================
     fun saveOrUpdateGoal(
         context: Context,
@@ -258,16 +401,18 @@ class HabitTrackerViewModel : ViewModel() {
             dailyLogs = listOf(newLog) + currentGoal.dailyLogs
         )
         goals[idx] = updatedGoal
-        refreshCachedMetrics()
 
         val justFinished = !wasDone && updatedGoal.isCompleted
+        grantStrikeCharges(if (justFinished) 3 else 2)
+        refreshCachedMetrics()
+
         awardXpAndCelebrate(
             context = context,
             title = if (justFinished) "🏆 GOAL ACHIEVED!" else "${updatedGoal.emoji} Goal Work Logged",
             subtitle = if (justFinished) {
-                "\"${updatedGoal.title}\" 100% completed!"
+                "\"${updatedGoal.title}\" 100% completed • +3 Strike Charges!"
             } else {
-                "+${progressDelta.cleanStr()} ${updatedGoal.unit} • ${updatedGoal.progressPercent}% total"
+                "+${progressDelta.cleanStr()} ${updatedGoal.unit} • +2 Strike Charges!"
             },
             xpEarned = if (justFinished) 120 else 40
         )
@@ -293,7 +438,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // DAILY QUESTS & STRICT STEP-BY-STEP ARMOR EVOLUTION
+    // 4. DAILY QUESTS & STRICT STEP-BY-STEP ARMOR EVOLUTION
     // ========================================================================
     private fun computeDailyQuests(): List<DailyQuestStatus> {
         val today = LocalDate.now()
@@ -303,11 +448,6 @@ class HabitTrackerViewModel : ViewModel() {
             it.isCompleted && (it.lastCompletedDate == todayStr || it.date == todayStr)
         }
         val goalLogsToday = goals.sumOf { g -> g.dailyLogs.count { it.date == todayStr } }
-        val productiveHoursToday = hourlyLogs.count {
-            it.date == todayStr &&
-                (it.status == HourProductivityStatus.PEAK_FLOW ||
-                    it.status == HourProductivityStatus.PRODUCTIVE)
-        }
 
         return listOf(
             DailyQuestStatus(
@@ -344,22 +484,21 @@ class HabitTrackerViewModel : ViewModel() {
                 isClaimed = claimedQuestKeys.contains("${todayStr}_q_tasks")
             ),
             DailyQuestStatus(
-                id = "q_hours",
-                title = "Time Guardian",
-                description = "Log 2 productive hours",
-                emoji = "⏱️",
-                current = productiveHoursToday,
-                target = 2,
+                id = "q_arena",
+                title = "Shadow Striker",
+                description = "Unleash 1 Boss Arena Strike",
+                emoji = "⚔️",
+                current = strikesUnleashedToday.intValue,
+                target = 1,
                 rewardXp = 55,
                 grantsShield = true,
-                isClaimed = claimedQuestKeys.contains("${todayStr}_q_hours")
+                isClaimed = claimedQuestKeys.contains("${todayStr}_q_arena")
             )
         )
     }
 
     private fun computeCharacterStats(): AlphaCharacterStats {
         val today = LocalDate.now()
-        val todayStr = today.toString()
         val xp = userXp.intValue.coerceAtLeast(0)
         val lvl = userLevel
 
@@ -377,21 +516,13 @@ class HabitTrackerViewModel : ViewModel() {
         val goalsWorkedToday = goals.count { it.workedToday(today) }
         val totalGoalWorkSessions = goals.sumOf { it.dailyLogs.size }
         val goalsCompleted = goals.count { it.isCompleted }
+        val bossesSlain = bossArenaState.value.bossesDefeated
 
         val combo = when {
             habitsDoneToday + goalsWorkedToday >= 4 -> 2.0f
             habitsDoneToday + goalsWorkedToday >= 2 -> 1.5f
             habitsDoneToday + goalsWorkedToday >= 1 -> 1.25f
             else -> 1.0f
-        }
-
-        val wastedToday = hourlyLogs.count {
-            it.date == todayStr &&
-                (it.status == HourProductivityStatus.TIME_WASTED ||
-                    it.status == HourProductivityStatus.LOW_FOCUS)
-        }
-        val flowToday = hourlyLogs.count {
-            it.date == todayStr && it.status == HourProductivityStatus.PEAK_FLOW
         }
 
         val stages = CharacterStage.entries
@@ -424,16 +555,16 @@ class HabitTrackerViewModel : ViewModel() {
 
         val strLogs = habits
             .filter { it.category.contains("Fitness", true) || it.category.contains("Health", true) }
-            .sumOf { it.logs.size }
+            .sumOf { it.logs.size } + (bossesSlain * 6)
 
         val intLogs = habits
             .filter { it.category.contains("Career", true) || it.category.contains("Growth", true) }
-            .sumOf { it.logs.size } + (notes.size * 4) + (flowToday * 4) + (totalGoalWorkSessions * 3)
+            .sumOf { it.logs.size } + (notes.size * 4) + (totalGoalWorkSessions * 3)
 
         val wilLogs = totalStreakSum * 3 +
             todos.count { it.isCompleted } * 3 +
-            goalsCompleted * 15 -
-            (wastedToday * 5)
+            goalsCompleted * 15 +
+            bossesSlain * 8
 
         val vitLogs = journals.size * 4 + habits.size * 3
 
@@ -443,9 +574,12 @@ class HabitTrackerViewModel : ViewModel() {
         val vit = (25 + vitLogs * 2 + lvl * 3).coerceAtLeast(10)
         val power = ((str + intStat + wil + vit) * 3 + xp).coerceAtLeast(100)
 
+        val charges = bossArenaState.value.strikeCharges
         val dynamicBubble = customHeroQuote.value ?: when {
-            wastedToday > 0 && flowToday == 0 ->
-                "“$wastedToday unproductive hour(s) logged today. Reclaim the next hour with calm focus.”"
+            bossArenaState.value.pendingLootChests > 0 ->
+                "“Victory Chest waiting in the Arena! Open it to claim your earned spoils.”"
+            charges >= 2 ->
+                "“$charges Strike Charges ready! Enter the Boss Arena and shatter the ${bossArenaState.value.archetype.title}.”"
             goalsWorkedToday > 0 ->
                 "“Goal work verified today. Your ${currentStage.suitName} is forging stronger step by step.”"
             combo >= 1.5f ->
@@ -472,89 +606,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // HOURLY PRODUCTIVITY AUDIT & PENALTY ENGINE
-    // ========================================================================
-    fun getDailyProductivityScore(date: LocalDate = selectedDate.value): Int {
-        val dateStr = date.toString()
-        val habitsDone = habits.count { it.isCompletedOn(date) }
-        val habitBase = if (habits.isEmpty()) 45 else ((habitsDone.toFloat() / habits.size) * 45f).toInt()
-        val tasksBonus = (todos.count { it.isCompleted } * 6).coerceAtMost(24)
-        val goalBonus = if (goals.any { it.workedToday(date) }) 15 else 0
-        val hourlyDelta = hourlyLogs.filter { it.date == dateStr }.sumOf { it.status.scoreDelta }
-        return (16 + habitBase + tasksBonus + goalBonus + hourlyDelta).coerceIn(0, 100)
-    }
-
-    fun getDailyProductivityGrade(score: Int): String = when {
-        score >= 90 -> "S+ SUPREME"
-        score >= 80 -> "A • EXCELLENT"
-        score >= 65 -> "B • SOLID"
-        score >= 45 -> "C • AVERAGE"
-        else -> "D • NEEDS FOCUS"
-    }
-
-    fun logOrUpdateHour(
-        context: Context,
-        hour24: Int,
-        activityNote: String,
-        status: HourProductivityStatus,
-        date: LocalDate = selectedDate.value
-    ) {
-        val dateStr = date.toString()
-        val existingIdx = hourlyLogs.indexOfFirst { it.date == dateStr && it.hour24 == hour24 }
-        val previousXpDelta = if (existingIdx != -1) hourlyLogs[existingIdx].status.xpDelta else 0
-
-        val newItem = HourlyLogItem(
-            id = if (existingIdx != -1) hourlyLogs[existingIdx].id else UUID.randomUUID().toString(),
-            date = dateStr,
-            hour24 = hour24,
-            activityNote = activityNote.ifBlank { status.label },
-            status = status
-        )
-
-        if (existingIdx != -1) {
-            hourlyLogs[existingIdx] = newItem
-        } else {
-            hourlyLogs.add(newItem)
-        }
-        hourlyLogs.sortBy { it.hour24 }
-
-        userXp.intValue = (userXp.intValue + (status.xpDelta - previousXpDelta)).coerceAtLeast(0)
-        refreshCachedMetrics()
-
-        when {
-            status.xpDelta > 0 -> {
-                awardXpAndCelebrate(
-                    context = context,
-                    title = "⚡ Productive Hour Logged",
-                    subtitle = "${newItem.formattedHourRange()} • ${status.shortBadge} earned",
-                    xpEarned = 0
-                )
-            }
-            status.xpDelta < 0 -> {
-                CelebrationSoundEngine.playPenaltyDrainSound(context)
-                Toast.makeText(
-                    context,
-                    "⚠️ ${status.xpDelta} XP Penalty! Unproductive hour deducted.",
-                    Toast.LENGTH_LONG
-                ).show()
-                persistStateAsync(context)
-            }
-            else -> persistStateAsync(context)
-        }
-    }
-
-    fun deleteHourlyLog(context: Context, id: String) {
-        val idx = hourlyLogs.indexOfFirst { it.id == id }
-        if (idx != -1) {
-            val removed = hourlyLogs.removeAt(idx)
-            userXp.intValue = (userXp.intValue - removed.status.xpDelta).coerceAtLeast(0)
-            refreshCachedMetrics()
-            persistStateAsync(context)
-        }
-    }
-
-    // ========================================================================
-    // AUTO-RENEWING DAILY TASKS
+    // 5. AUTO-RENEWING DAILY TASKS
     // ========================================================================
     fun checkAndAutoRenewDailyTasks(context: Context, forceRenewForTesting: Boolean = false) {
         val todayStr = LocalDate.now().toString()
@@ -594,7 +646,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // INITIALIZATION, ASYNC PERSISTENCE & JSON RESTORE
+    // 6. INITIALIZATION, ATOMIC ASYNC PERSISTENCE & RESTORE
     // ========================================================================
     fun initializeOrRefreshFromDisk(context: Context) {
         val appContext = context.applicationContext
@@ -634,6 +686,8 @@ class HabitTrackerViewModel : ViewModel() {
         val snapshotXp = userXp.intValue
         val snapshotShields = streakShields.intValue
         val snapshotQuests = claimedQuestKeys.toSet()
+        val snapshotArena = bossArenaState.value
+        val snapshotTrophies = unlockedTrophyIds.toSet()
         val snapshotEmail = connectedGoogleEmail.value
         val snapshotAuto = autoCloudSync.value
         val snapshotTheme = readingTheme.value
@@ -642,7 +696,6 @@ class HabitTrackerViewModel : ViewModel() {
         val snapshotHabits = habits.toList()
         val snapshotTodos = todos.toList()
         val snapshotGoals = goals.toList()
-        val snapshotHourly = hourlyLogs.toList()
         val snapshotJournals = journals.toList()
         val snapshotNotes = notes.toList()
 
@@ -654,6 +707,8 @@ class HabitTrackerViewModel : ViewModel() {
                 xp = snapshotXp,
                 streakShields = snapshotShields,
                 claimedQuests = snapshotQuests,
+                bossArena = snapshotArena,
+                unlockedTrophyIds = snapshotTrophies,
                 googleEmail = snapshotEmail,
                 autoBackup = snapshotAuto,
                 readingTheme = snapshotTheme,
@@ -662,20 +717,22 @@ class HabitTrackerViewModel : ViewModel() {
                 habits = snapshotHabits,
                 todos = snapshotTodos,
                 goals = snapshotGoals,
-                hourlyLogs = snapshotHourly,
                 journals = snapshotJournals,
                 notes = snapshotNotes
             )
             lastCloudBackup.value = storage.getLastBackupTime()
+            storageHealthText.value = storage.getStorageHealthSummary()
         }
     }
 
     fun buildBackupJsonNow(context: Context): String {
         val storage = StudioStorageManager(context.applicationContext)
-        return storage.saveFullState(
+        val json = storage.saveFullState(
             xp = userXp.intValue,
             streakShields = streakShields.intValue,
             claimedQuests = claimedQuestKeys.toSet(),
+            bossArena = bossArenaState.value,
+            unlockedTrophyIds = unlockedTrophyIds.toSet(),
             googleEmail = connectedGoogleEmail.value,
             autoBackup = autoCloudSync.value,
             readingTheme = readingTheme.value,
@@ -684,10 +741,11 @@ class HabitTrackerViewModel : ViewModel() {
             habits = habits.toList(),
             todos = todos.toList(),
             goals = goals.toList(),
-            hourlyLogs = hourlyLogs.toList(),
             journals = journals.toList(),
             notes = notes.toList()
         )
+        storageHealthText.value = storage.getStorageHealthSummary()
+        return json
     }
 
     fun restoreFromJsonString(jsonStr: String): Boolean {
@@ -698,9 +756,29 @@ class HabitTrackerViewModel : ViewModel() {
 
             claimedQuestKeys.clear()
             root.optJSONArray("claimedQuests")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    claimedQuestKeys.add(arr.optString(i))
-                }
+                for (i in 0 until arr.length()) claimedQuestKeys.add(arr.optString(i))
+            }
+
+            unlockedTrophyIds.clear()
+            root.optJSONArray("unlockedTrophyIds")?.let { arr ->
+                for (i in 0 until arr.length()) unlockedTrophyIds.add(arr.optString(i))
+            }
+
+            val arenaObj = root.optJSONObject("bossArena")
+            if (arenaObj != null) {
+                val lvl = arenaObj.optInt("bossLevel", 1).coerceAtLeast(1)
+                val maxHp = arenaObj.optInt("bossMaxHp", 300).coerceAtLeast(100)
+                bossArenaState.value = BossArenaState(
+                    bossLevel = lvl,
+                    bossCurrentHp = arenaObj.optInt("bossCurrentHp", maxHp).coerceIn(1, maxHp),
+                    bossMaxHp = maxHp,
+                    strikeCharges = arenaObj.optInt("strikeCharges", 2).coerceAtLeast(0),
+                    pendingLootChests = arenaObj.optInt("pendingLootChests", 0).coerceAtLeast(0),
+                    bossesDefeated = arenaObj.optInt("bossesDefeated", 0).coerceAtLeast(0),
+                    totalDamageDealt = arenaObj.optInt("totalDamageDealt", 0).coerceAtLeast(0)
+                )
+            } else {
+                bossArenaState.value = BossArenaState()
             }
 
             habits.clear()
@@ -802,22 +880,6 @@ class HabitTrackerViewModel : ViewModel() {
                 )
             }
 
-            hourlyLogs.clear()
-            val hourlyArr = root.optJSONArray("hourlyLogs") ?: JSONArray()
-            for (i in 0 until hourlyArr.length()) {
-                val o = hourlyArr.getJSONObject(i)
-                hourlyLogs.add(
-                    HourlyLogItem(
-                        id = o.optString("id", UUID.randomUUID().toString()),
-                        date = o.optString("date", LocalDate.now().toString()),
-                        hour24 = o.optInt("hour24", 9),
-                        activityNote = o.optString("activityNote", ""),
-                        status = runCatching { HourProductivityStatus.valueOf(o.optString("status")) }
-                            .getOrDefault(HourProductivityStatus.PRODUCTIVE)
-                    )
-                )
-            }
-
             journals.clear()
             val jArr = root.optJSONArray("journals") ?: JSONArray()
             for (i in 0 until jArr.length()) {
@@ -895,14 +957,15 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // XP AWARDS, FOCUS TIMER & CRUD OPERATIONS
+    // 7. XP AWARDS, FOCUS TIMER & CRUD OPERATIONS
     // ========================================================================
     fun awardXpAndCelebrate(
         context: Context,
         title: String,
         subtitle: String,
         xpEarned: Int = 25,
-        customSoundUri: String = ""
+        customSoundUri: String = "",
+        playDefaultSound: Boolean = true
     ) {
         val oldStage = cachedCharacterStats.value.stage
         val oldLevel = userLevel
@@ -932,12 +995,14 @@ class HabitTrackerViewModel : ViewModel() {
         celebrationXpEarned.intValue = if (boostedXp == 0) 25 else boostedXp
         showCelebration.value = true
 
-        CelebrationSoundEngine.playCustomOrDefaultSound(
-            context = context,
-            customSoundUri = customSoundUri,
-            isReminder = false,
-            isLevelUp = leveledUp
-        )
+        if (playDefaultSound) {
+            CelebrationSoundEngine.playCustomOrDefaultSound(
+                context = context,
+                customSoundUri = customSoundUri,
+                isReminder = false,
+                isLevelUp = leveledUp
+            )
+        }
         persistStateAsync(context)
 
         viewModelScope.launch {
@@ -991,10 +1056,11 @@ class HabitTrackerViewModel : ViewModel() {
                         setHabitMeasurement(context, h, h.valueOn(LocalDate.now()) + mins)
                     }
                 }
+                grantStrikeCharges(2)
                 awardXpAndCelebrate(
                     context = context,
                     title = "⏱️ Focus Block Complete",
-                    subtitle = "${activeFocusTitle.value} finished cleanly",
+                    subtitle = "${activeFocusTitle.value} • +2 Arena Strike Charges!",
                     xpEarned = 45,
                     customSoundUri = habitCustomSound
                 )
@@ -1033,17 +1099,19 @@ class HabitTrackerViewModel : ViewModel() {
 
         val updated = habit.copy(logs = updatedLogs)
         habits[index] = updated
-        refreshCachedMetrics()
 
         if (!wasDoneBefore && updated.isCompletedOn(date)) {
+            grantStrikeCharges(1)
+            refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "${updated.emoji} ${updated.title} Complete",
-                subtitle = "🔥 ${updated.currentStreak()}-day streak • Brain Mood boosted!",
+                subtitle = "🔥 ${updated.currentStreak()}-day streak • +1 Arena Strike Charge!",
                 xpEarned = 35,
                 customSoundUri = updated.customSoundUri
             )
         } else {
+            refreshCachedMetrics()
             persistStateAsync(context)
         }
     }
@@ -1067,17 +1135,19 @@ class HabitTrackerViewModel : ViewModel() {
 
         val updated = habit.copy(logs = updatedLogs)
         habits[index] = updated
-        refreshCachedMetrics()
 
         if (!wasDone && updated.isCompletedOn(date)) {
+            grantStrikeCharges(1)
+            refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "${updated.emoji} Target Reached",
-                subtitle = "$newAmount ${updated.unit} logged for ${updated.title}",
+                subtitle = "$newAmount ${updated.unit} logged • +1 Arena Strike Charge!",
                 xpEarned = 35,
                 customSoundUri = updated.customSoundUri
             )
         } else {
+            refreshCachedMetrics()
             persistStateAsync(context)
         }
     }
@@ -1199,18 +1269,20 @@ class HabitTrackerViewModel : ViewModel() {
             lastCompletedDate = if (nowDone) todayStr else task.lastCompletedDate,
             renewalStreak = newStreak
         )
-        refreshCachedMetrics()
 
         if (nowDone) {
+            grantStrikeCharges(1)
+            refreshCachedMetrics()
             val renewNote = if (task.isRecurring) " • 🔄 Auto-renews tomorrow" else ""
             awardXpAndCelebrate(
                 context = context,
                 title = "🎯 Mission Complete",
-                subtitle = "\"${task.title}\"$renewNote",
+                subtitle = "\"${task.title}\" • +1 Strike Charge$renewNote",
                 xpEarned = task.priority.xpReward,
                 customSoundUri = task.customSoundUri
             )
         } else {
+            refreshCachedMetrics()
             persistStateAsync(context)
         }
     }
@@ -1232,17 +1304,19 @@ class HabitTrackerViewModel : ViewModel() {
             lastCompletedDate = if (allDone) todayStr else task.lastCompletedDate,
             renewalStreak = if (!wasDone && allDone) task.renewalStreak + 1 else task.renewalStreak
         )
-        refreshCachedMetrics()
 
         if (!wasDone && allDone) {
+            grantStrikeCharges(1)
+            refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "✅ All Subtasks Complete",
-                subtitle = task.title,
+                subtitle = "${task.title} • +1 Strike Charge!",
                 xpEarned = task.priority.xpReward,
                 customSoundUri = task.customSoundUri
             )
         } else {
+            refreshCachedMetrics()
             persistStateAsync(context)
         }
     }
@@ -1414,11 +1488,12 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
 
+        grantStrikeCharges(1)
         refreshCachedMetrics()
         awardXpAndCelebrate(
             context = context,
             title = "📓 Reflection Logged",
-            subtitle = "Clarity strengthens daily execution",
+            subtitle = "Clarity strengthens daily execution • +1 Strike Charge!",
             xpEarned = 35
         )
     }
@@ -1444,11 +1519,12 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
         notes.add(0, entry)
+        grantStrikeCharges(1)
         refreshCachedMetrics()
         awardXpAndCelebrate(
             context = context,
             title = "🧠 Saved to Vault",
-            subtitle = "\"${entry.title}\" indexed",
+            subtitle = "\"${entry.title}\" indexed • +1 Strike Charge!",
             xpEarned = 35
         )
     }
@@ -1477,7 +1553,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // STARTER TEMPLATES FOR FIRST-TIME INSTALLS
+    // 8. STARTER TEMPLATES FOR FIRST-TIME INSTALLS
     // ========================================================================
     private fun seedStarterGoals() {
         val today = LocalDate.now()
@@ -1622,30 +1698,13 @@ class HabitTrackerViewModel : ViewModel() {
 
         seedStarterGoals()
 
-        hourlyLogs.addAll(
-            listOf(
-                HourlyLogItem(
-                    date = todayStr,
-                    hour24 = 7,
-                    activityNote = "Morning hydration, sunlight & mobility",
-                    status = HourProductivityStatus.PRODUCTIVE
-                ),
-                HourlyLogItem(
-                    date = todayStr,
-                    hour24 = 8,
-                    activityNote = "90m Deep Work sprint with zero phone checks",
-                    status = HourProductivityStatus.PEAK_FLOW
-                )
-            )
-        )
-
         journals.add(
             JournalEntry(
                 title = "Momentum & Daily Clarity",
                 moodEmoji = "🔥",
                 energyScore = 9,
-                gratitudeOrWins = "Locked in a distraction-free morning block and logged goal progress.",
-                dailyStory = "Watching my Brain Mood widget stay glowing green at the end of the day makes finishing every habit feel deeply satisfying.",
+                gratitudeOrWins = "Locked in a distraction-free morning block and charged Arena Strikes.",
+                dailyStory = "Turning daily discipline into boss strikes and armor upgrades makes showing up every day feel genuinely fun.",
                 frictionOrMistakes = "Checked notifications briefly before lunch.",
                 actionItems = listOf("Keep phone on Do Not Disturb during focus sprints")
             )
@@ -1663,14 +1722,14 @@ class HabitTrackerViewModel : ViewModel() {
                 favoriteQuote = "Consistent systems outlast temporary bursts of willpower.",
                 keyTakeaways = listOf(
                     "Break ambitious deadlines into measurable daily work logs.",
-                    "Track both productive hours and wasted hours honestly.",
+                    "Use micro-rewards and visual progress to keep momentum effortless.",
                     "Protect high-energy morning hours for your top goal."
                 ),
                 detailedNotes = "Reviewing distilled principles in Sanctuary Mode keeps evening study calm and focused.",
                 flashcards = listOf(
                     FlashcardItem(
                         question = "What turns a long-term deadline into predictable results?",
-                        answer = "Daily measurable work logs combined with honest hourly audits."
+                        answer = "Daily measurable work logs combined with unbroken execution streaks."
                     )
                 )
             )
