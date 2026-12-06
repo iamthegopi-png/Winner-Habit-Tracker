@@ -1,9 +1,11 @@
 package com.vibrant.habittracker
 
-import android.app.DatePickerDialog
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,22 +36,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
@@ -69,8 +74,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,9 +85,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -95,13 +102,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
 // ============================================================================
-// TAB 0: STUDIO HABIT TRACKER
+// TAB 0: STUDIO HABIT TRACKER (Vision Glass + Localized Micro-Spark Bursts)
 // ============================================================================
 @Composable
 fun StudioHabitTrackerSection(
@@ -136,32 +141,40 @@ fun StudioHabitTrackerSection(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "brain_mood_card") {
-            BrainMoodDashboardCard(
-                snapshot = vm.cachedBrainSnapshot.value,
-                onOpenWidgetStudio = onOpenBrainStudio
-            )
+            StaggeredEntrance(index = 0) {
+                BrainMoodDashboardCard(
+                    snapshot = vm.cachedBrainSnapshot.value,
+                    onOpenWidgetStudio = onOpenBrainStudio
+                )
+            }
         }
 
         item(key = "sentinel_hero") {
-            SentinelHeroCard(
-                vm = vm,
-                onOpenSentinelSheet = onOpenSentinelSheet
-            )
+            StaggeredEntrance(index = 1) {
+                SentinelHeroCard(
+                    vm = vm,
+                    onOpenSentinelSheet = onOpenSentinelSheet
+                )
+            }
         }
 
         item(key = "daily_quests") {
-            DailyBonusQuestsRow(
-                quests = vm.cachedDailyQuests.value,
-                onClaimQuest = { vm.claimDailyQuest(context, it) }
-            )
+            StaggeredEntrance(index = 2) {
+                DailyBonusQuestsRow(
+                    quests = vm.cachedDailyQuests.value,
+                    onClaimQuest = { vm.claimDailyQuest(context, it) }
+                )
+            }
         }
 
         item(key = "seven_day_strip") {
-            InteractiveSevenDayCalendarStrip(
-                habits = vm.habits,
-                selectedDate = vm.selectedDate.value,
-                onSelectDate = { vm.selectedDate.value = it }
-            )
+            StaggeredEntrance(index = 3) {
+                InteractiveSevenDayCalendarStrip(
+                    habits = vm.habits,
+                    selectedDate = vm.selectedDate.value,
+                    onSelectDate = { vm.selectedDate.value = it }
+                )
+            }
         }
 
         item(key = "filter_bar") {
@@ -242,27 +255,29 @@ fun StudioHabitTrackerSection(
             }
         }
 
-        items(filteredHabits, key = { it.id }) { habit ->
-            StudioHabitCard(
-                habit = habit,
-                selectedDate = vm.selectedDate.value,
-                viewMode = vm.habitViewMode.value,
-                onToggleOrStep = { vm.toggleOrStepHabit(context, habit, vm.selectedDate.value) },
-                onDecrement = {
-                    val cur = habit.valueOn(vm.selectedDate.value)
-                    vm.setHabitMeasurement(
-                        context = context,
-                        habit = habit,
-                        newAmount = (cur - habit.stepSize).coerceAtLeast(0f),
-                        date = vm.selectedDate.value
-                    )
-                },
-                onToggleAnyDate = { d -> vm.toggleOrStepHabit(context, habit, d) },
-                onOpenCustomValue = { habitToLogCustom = habit },
-                onLaunchFocus = { onLaunchFocusTimer(habit) },
-                onEdit = { onEditHabit(habit) },
-                onDelete = { vm.deleteHabit(context, habit.id) }
-            )
+        itemsIndexed(filteredHabits, key = { _, h -> h.id }) { idx, habit ->
+            StaggeredEntrance(index = (idx + 4).coerceAtMost(7)) {
+                StudioHabitCard(
+                    habit = habit,
+                    selectedDate = vm.selectedDate.value,
+                    viewMode = vm.habitViewMode.value,
+                    onToggleOrStep = { vm.toggleOrStepHabit(context, habit, vm.selectedDate.value) },
+                    onDecrement = {
+                        val cur = habit.valueOn(vm.selectedDate.value)
+                        vm.setHabitMeasurement(
+                            context = context,
+                            habit = habit,
+                            newAmount = (cur - habit.stepSize).coerceAtLeast(0f),
+                            date = vm.selectedDate.value
+                        )
+                    },
+                    onToggleAnyDate = { d -> vm.toggleOrStepHabit(context, habit, d) },
+                    onOpenCustomValue = { habitToLogCustom = habit },
+                    onLaunchFocus = { onLaunchFocusTimer(habit) },
+                    onEdit = { onEditHabit(habit) },
+                    onDelete = { vm.deleteHabit(context, habit.id) }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(28.dp)) }
@@ -291,12 +306,7 @@ fun InteractiveSevenDayCalendarStrip(
     val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
     val total = habits.size.coerceAtLeast(1)
 
-    Surface(
-        color = AppColors.BgCard,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(0.8.dp, AppColors.BorderSubtle),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -307,7 +317,11 @@ fun InteractiveSevenDayCalendarStrip(
                 val isSelected = date == selectedDate
                 val isToday = date == today
                 val doneCount = habits.count { it.isCompletedOn(date) }
-                val progress = (doneCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                val progress by animateFloatAsState(
+                    targetValue = (doneCount.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                    animationSpec = spring(stiffness = Spring.StiffnessLow),
+                    label = "dayRing"
+                )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -381,19 +395,18 @@ fun StudioHabitCard(
     val valueToday = habit.valueOn(selectedDate)
     val progress = habit.progressOn(selectedDate)
     val streak = remember(habit.logs, selectedDate) { habit.currentStreak() }
+    var sparkTrigger by remember { mutableIntStateOf(0) }
+
     val scale by animateFloatAsState(
-        targetValue = if (isDone) 1.05f else 1f,
+        targetValue = if (isDone) 1.06f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "scale"
+        label = "habitBtnScale"
     )
 
-    Surface(
-        color = AppColors.BgCard,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(
-            width = 0.9.dp,
-            color = if (isDone) habit.accentColor.copy(alpha = 0.6f) else AppColors.BorderSubtle
-        ),
+    StudioGlassCard(
+        cornerRadius = 24.dp,
+        accentColor = if (isDone) habit.accentColor else AppColors.BorderSubtle,
+        accentAlpha = if (isDone) 0.65f else 0.35f,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -445,28 +458,43 @@ fun StudioHabitCard(
                 }
 
                 Box(
-                    modifier = Modifier
-                        .scale(scale)
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(if (isDone) habit.accentColor else habit.accentColor.copy(alpha = 0.15f))
-                        .border(1.4.dp, habit.accentColor, RoundedCornerShape(15.dp))
-                        .studioBounceClick(onToggleOrStep),
+                    modifier = Modifier.size(56.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = when {
-                            habit.type == HabitType.QUIT_SHIELD -> Icons.Default.Shield
-                            isDone -> Icons.Default.Check
-                            else -> Icons.Default.Add
-                        },
-                        contentDescription = "Complete",
-                        tint = if (isDone) Color.Black else habit.accentColor
+                    MicroSparkBurst(
+                        triggerCount = sparkTrigger,
+                        accentColor = habit.accentColor,
+                        modifier = Modifier.fillMaxSize()
                     )
+                    Box(
+                        modifier = Modifier
+                            .scale(scale)
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (isDone) habit.accentColor else habit.accentColor.copy(alpha = 0.15f))
+                            .border(1.4.dp, habit.accentColor, RoundedCornerShape(15.dp))
+                            .studioBounceClick {
+                                if (!isDone || habit.type == HabitType.MEASUREMENT || habit.type == HabitType.FOCUS_TIMER) {
+                                    sparkTrigger += 1
+                                }
+                                onToggleOrStep()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                habit.type == HabitType.QUIT_SHIELD -> Icons.Default.Shield
+                                isDone -> Icons.Default.Check
+                                else -> Icons.Default.Add
+                            },
+                            contentDescription = "Complete",
+                            tint = if (isDone) Color.Black else habit.accentColor
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -642,74 +670,76 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "goals_header_card") {
-            Surface(
-                color = AppColors.BgCard,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, AppColors.CyberCyan.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "GOAL ACHIEVEMENT STUDIO",
-                                color = AppColors.CyberCyan,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.sp
+            StaggeredEntrance(index = 0) {
+                StudioGlassCard(
+                    cornerRadius = 24.dp,
+                    accentColor = AppColors.CyberCyan,
+                    accentAlpha = 0.55f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "GOAL ACHIEVEMENT STUDIO",
+                                    color = AppColors.CyberCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = "Deadlines & Daily Execution",
+                                    color = AppColors.TextPrimary,
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    editingGoal = null
+                                    showCreateGoal = true
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("New Goal", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StudioMetricPill(Modifier.weight(1f), "Active", "$activeGoalsCount", AppColors.CyberCyan)
+                            StudioMetricPill(Modifier.weight(1f), "Worked Today", "$workedTodayCount/${vm.goals.size}", AppColors.MintGlow)
+                            StudioMetricPill(
+                                Modifier.weight(1f),
+                                "Invested",
+                                "${totalMinutesAllGoals / 60}h ${totalMinutesAllGoals % 60}m",
+                                AppColors.SolarGold
                             )
-                            Spacer(Modifier.height(3.dp))
+                        }
+
+                        if (completedGoalsCount > 0) {
+                            Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Deadlines & Daily Execution",
-                                color = AppColors.TextPrimary,
-                                fontSize = 19.sp,
+                                text = "🏆 $completedGoalsCount major goal(s) achieved",
+                                color = AppColors.MintGlow,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-
-                        Button(
-                            onClick = {
-                                editingGoal = null
-                                showCreateGoal = true
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("New Goal", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AuditStatPill(Modifier.weight(1f), "Active", "$activeGoalsCount", AppColors.CyberCyan)
-                        AuditStatPill(Modifier.weight(1f), "Worked Today", "$workedTodayCount/${vm.goals.size}", AppColors.MintGlow)
-                        AuditStatPill(
-                            Modifier.weight(1f),
-                            "Invested",
-                            "${totalMinutesAllGoals / 60}h ${totalMinutesAllGoals % 60}m",
-                            AppColors.SolarGold
-                        )
-                    }
-
-                    if (completedGoalsCount > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "🏆 $completedGoalsCount major goal(s) achieved",
-                            color = AppColors.MintGlow,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }
@@ -717,14 +747,11 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
 
         if (vm.goals.isEmpty()) {
             item(key = "empty_goals") {
-                Surface(
-                    color = AppColors.BgCard,
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(0.8.dp, AppColors.BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(28.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("🎯", fontSize = 38.sp)
@@ -737,7 +764,7 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Define a deadline and log your daily work progress step by step.",
+                            text = "Define a deadline and log daily progress to charge Arena Strikes.",
                             color = AppColors.TextSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
@@ -754,18 +781,20 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
             }
         }
 
-        items(vm.goals, key = { it.id }) { goal ->
-            StudioGoalCard(
-                goal = goal,
-                today = today,
-                onLogWork = { loggingWorkForGoal = goal },
-                onEdit = {
-                    editingGoal = goal
-                    showCreateGoal = true
-                },
-                onDelete = { vm.deleteGoal(context, goal.id) },
-                onDeleteWorkLog = { logId -> vm.deleteGoalWorkLog(context, goal.id, logId) }
-            )
+        itemsIndexed(vm.goals, key = { _, g -> g.id }) { idx, goal ->
+            StaggeredEntrance(index = (idx + 1).coerceAtMost(6)) {
+                StudioGoalCard(
+                    goal = goal,
+                    today = today,
+                    onLogWork = { loggingWorkForGoal = goal },
+                    onEdit = {
+                        editingGoal = goal
+                        showCreateGoal = true
+                    },
+                    onDelete = { vm.deleteGoal(context, goal.id) },
+                    onDeleteWorkLog = { logId -> vm.deleteGoalWorkLog(context, goal.id, logId) }
+                )
+            }
         }
 
         item { Spacer(Modifier.height(28.dp)) }
@@ -830,13 +859,10 @@ fun StudioGoalCard(
         else -> goal.accentColor
     }
 
-    Surface(
-        color = AppColors.BgCard,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (goal.isCompleted) AppColors.MintGlow.copy(alpha = 0.65f) else goal.accentColor.copy(alpha = 0.42f)
-        ),
+    StudioGlassCard(
+        cornerRadius = 24.dp,
+        accentColor = if (goal.isCompleted) AppColors.MintGlow else goal.accentColor,
+        accentAlpha = if (goal.isCompleted) 0.7f else 0.45f,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -1074,7 +1100,7 @@ fun StudioGoalCard(
 }
 
 // ============================================================================
-// TAB 2: TO-DO MATRIX WITH AUTOMATIC DAILY RENEWAL
+// TAB 2: TO-DO MATRIX WITH AUTOMATIC DAILY RENEWAL & MICRO-SPARKS
 // ============================================================================
 @Composable
 fun StudioTodoMatrixSection(
@@ -1115,7 +1141,7 @@ fun StudioTodoMatrixSection(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Tasks marked 🔄 Auto-Renew reset automatically each day",
+                    text = "Each completed mission charges +1 Arena Strike",
                     color = AppColors.MintGlow,
                     fontSize = 11.sp
                 )
@@ -1176,18 +1202,20 @@ fun StudioTodoMatrixSection(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 10.dp)
         ) {
-            items(filteredTodos, key = { it.id }) { task ->
-                StudioTodoCard(
-                    task = task,
-                    onToggleMain = { vm.toggleTodo(context, task) },
-                    onToggleSubTask = { subId -> vm.toggleSubTask(context, task, subId) },
-                    onStartFocus = { onLaunchTaskTimer(task) },
-                    onEdit = {
-                        editingTask = task
-                        showAddTodo = true
-                    },
-                    onDelete = { vm.deleteTodoTask(context, task.id) }
-                )
+            itemsIndexed(filteredTodos, key = { _, t -> t.id }) { idx, task ->
+                StaggeredEntrance(index = idx.coerceAtMost(6)) {
+                    StudioTodoCard(
+                        task = task,
+                        onToggleMain = { vm.toggleTodo(context, task) },
+                        onToggleSubTask = { subId -> vm.toggleSubTask(context, task, subId) },
+                        onStartFocus = { onLaunchTaskTimer(task) },
+                        onEdit = {
+                            editingTask = task
+                            showAddTodo = true
+                        },
+                        onDelete = { vm.deleteTodoTask(context, task.id) }
+                    )
+                }
             }
         }
     }
@@ -1220,14 +1248,12 @@ fun StudioTodoCard(
     onDelete: () -> Unit
 ) {
     val prioColor = Color(task.priority.colorHex)
+    var sparkTrigger by remember { mutableIntStateOf(0) }
 
-    Surface(
-        color = AppColors.BgCard,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(
-            width = 0.9.dp,
-            color = if (task.isCompleted) AppColors.BorderSubtle else prioColor.copy(alpha = 0.45f)
-        ),
+    StudioGlassCard(
+        cornerRadius = 22.dp,
+        accentColor = if (task.isCompleted) AppColors.BorderSubtle else prioColor,
+        accentAlpha = if (task.isCompleted) 0.3f else 0.5f,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -1238,20 +1264,33 @@ fun StudioTodoCard(
                     .clickable { onEdit() }
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(if (task.isCompleted) AppColors.MintGlow else Color.Transparent)
-                        .border(2.dp, if (task.isCompleted) AppColors.MintGlow else prioColor, CircleShape)
-                        .studioBounceClick(onToggleMain),
+                    modifier = Modifier.size(38.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (task.isCompleted) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                    MicroSparkBurst(
+                        triggerCount = sparkTrigger,
+                        accentColor = AppColors.MintGlow,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(if (task.isCompleted) AppColors.MintGlow else Color.Transparent)
+                            .border(2.dp, if (task.isCompleted) AppColors.MintGlow else prioColor, CircleShape)
+                            .studioBounceClick {
+                                if (!task.isCompleted) sparkTrigger += 1
+                                onToggleMain()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (task.isCompleted) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
 
                 Text(
                     text = task.title,
@@ -1362,264 +1401,465 @@ fun StudioTodoCard(
 }
 
 // ============================================================================
-// TAB 3: HOURLY DAY PRODUCTIVITY AUDIT (WITH PAST-DAY NAVIGATOR)
+// TAB 3: NEW SHADOW BOSS ARENA & TROPHY SHOWCASE (Replaces Hourly Audit)
 // ============================================================================
 @Composable
-fun StudioDayProductivityAuditSection(vm: HabitTrackerViewModel) {
+fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
     val context = LocalContext.current
-    val selectedDate = vm.selectedDate.value
-    val today = remember { LocalDate.now() }
-    val dateStr = selectedDate.toString()
-    val formattedDate = remember(selectedDate) {
-        selectedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
-    }
+    val arena = vm.bossArenaState.value
+    val archetype = arena.archetype
+    val bossPrimary = Color(archetype.primaryHex)
+    val bossSecondary = Color(archetype.secondaryHex)
+    val strikeSignal = vm.lastStrikeSignal.intValue
+    val lastDamage = vm.lastStrikeDamage.intValue
+    val wasCrit = vm.lastStrikeWasCrit.value
+    val stats = vm.cachedCharacterStats.value
 
-    val dayScore = vm.getDailyProductivityScore(selectedDate)
-    val grade = vm.getDailyProductivityGrade(dayScore)
-    val animatedDayScore by animateFloatAsState(
-        targetValue = dayScore / 100f,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "dayScoreAnim"
+    // Dual-layer AAA HP bar: instant drop + delayed crimson/gold trail
+    val mainHpFraction by animateFloatAsState(
+        targetValue = arena.hpFraction,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "bossHpMain"
     )
-    val logsForDay = remember(vm.hourlyLogs.toList(), dateStr) {
-        vm.hourlyLogs.filter { it.date == dateStr }.associateBy { it.hour24 }
-    }
+    val trailHpFraction by animateFloatAsState(
+        targetValue = arena.hpFraction,
+        animationSpec = tween(680, easing = LinearOutSlowInEasing),
+        label = "bossHpTrail"
+    )
 
-    val peakHours = logsForDay.values.count {
-        it.status == HourProductivityStatus.PEAK_FLOW || it.status == HourProductivityStatus.PRODUCTIVE
-    }
-    val wastedHours = logsForDay.values.count {
-        it.status == HourProductivityStatus.TIME_WASTED || it.status == HourProductivityStatus.LOW_FOCUS
-    }
-    val netXpDay = logsForDay.values.sumOf { it.status.xpDelta }
-    var editingHour24 by remember { mutableStateOf<Int?>(null) }
-
-    val scoreColor = when {
-        dayScore >= 80 -> AppColors.MintGlow
-        dayScore >= 55 -> AppColors.CyberCyan
-        dayScore >= 40 -> AppColors.SolarGold
-        else -> AppColors.CrimsonRose
+    // Floating Damage Popup Animation
+    val damageFloatProgress = remember { Animatable(1f) }
+    LaunchedEffect(strikeSignal) {
+        if (strikeSignal > 0) {
+            damageFloatProgress.snapTo(0f)
+            damageFloatProgress.animateTo(1f, tween(850, easing = LinearOutSlowInEasing))
+        }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "date_nav") {
-            Surface(
-                color = AppColors.BgCard,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(0.8.dp, AppColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        // 1. Interactive 3D Shadow Boss Stage
+        item(key = "boss_stage") {
+            StaggeredEntrance(index = 0) {
+                StudioGlassCard(
+                    cornerRadius = 28.dp,
+                    accentColor = bossPrimary,
+                    accentAlpha = 0.72f,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    IconButton(onClick = { vm.selectedDate.value = selectedDate.minusDays(1) }) {
-                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Day", tint = AppColors.TextPrimary)
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        vm.selectedDate.value = LocalDate.of(year, month + 1, dayOfMonth)
-                                    },
-                                    selectedDate.year,
-                                    selectedDate.monthValue - 1,
-                                    selectedDate.dayOfMonth
-                                ).show()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.DateRange, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = if (selectedDate == today) "Today ($formattedDate)" else formattedDate,
-                            color = AppColors.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selectedDate != today) {
-                            TextButton(onClick = { vm.selectedDate.value = today }) {
-                                Text("Today", color = AppColors.MintGlow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                if (selectedDate.isBefore(today)) {
-                                    vm.selectedDate.value = selectedDate.plusDays(1)
-                                }
-                            },
-                            enabled = selectedDate.isBefore(today)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Next Day",
-                                tint = if (selectedDate.isBefore(today)) AppColors.TextPrimary else AppColors.TextMuted
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "score_card") {
-            Surface(
-                color = AppColors.BgCard,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.2.dp, scoreColor.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "PRODUCTIVITY REPORT • ${formattedDate.uppercase()}",
-                                color = scoreColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Grade: $grade",
-                                color = AppColors.TextPrimary,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "Log every hour honestly. Wasted hours deduct score & XP.",
-                                color = AppColors.TextSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 6.5.dp.toPx()
-                                drawCircle(color = AppColors.BgCardElevated, style = Stroke(stroke))
-                                drawArc(
-                                    color = scoreColor,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * animatedDayScore,
-                                    useCenter = false,
-                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            Surface(
+                                color = bossPrimary.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.8.dp, bossPrimary.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "SHADOW BOSS • TIER ${arena.bossLevel}",
+                                    color = bossPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
+
+                            Surface(
+                                color = AppColors.SolarGold.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "⚔️ ${arena.strikeCharges} Strikes Ready",
+                                    color = AppColors.SolarGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // 3D Boss Illustration + Floating Critical Hit Number
+                        Box(
+                            modifier = Modifier.size(196.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ShadowBoss3DCanvas(
+                                archetype = archetype,
+                                bossLevel = arena.bossLevel,
+                                strikeSignal = strikeSignal,
+                                wasCrit = wasCrit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            if (damageFloatProgress.value < 0.98f && lastDamage > 0) {
+                                val t = damageFloatProgress.value
+                                Text(
+                                    text = if (wasCrit) "-$lastDamage CRIT! ⚡" else "-$lastDamage",
+                                    color = if (wasCrit) AppColors.SolarGold else Color.White,
+                                    fontSize = if (wasCrit) 24.sp else 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.graphicsLayer {
+                                        translationY = -20f - (78f * t)
+                                        alpha = (1f - t).coerceIn(0f, 1f)
+                                        val s = if (wasCrit) 1.18f - 0.15f * t else 1.0f
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Text(
+                            text = archetype.title,
+                            color = AppColors.TextPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = archetype.tauntQuote,
+                            color = AppColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontStyle = FontStyle.Italic,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // Dual-Layer Smooth Draining HP Bar
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = "$dayScore%",
-                                color = AppColors.TextPrimary,
+                                text = "BOSS INTEGRITY",
+                                color = AppColors.TextSecondary,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 17.sp
+                                letterSpacing = 0.8.sp
+                            )
+                            RollingCounterText(
+                                text = "${arena.bossCurrentHp} / ${arena.bossMaxHp} HP",
+                                color = bossPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
-                    }
 
-                    Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(6.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AuditStatPill(Modifier.weight(1f), "🔥 Productive", "$peakHours hrs", AppColors.MintGlow)
-                        AuditStatPill(Modifier.weight(1f), "💀 Wasted", "$wastedHours hrs", AppColors.CrimsonRose)
-                        AuditStatPill(
-                            Modifier.weight(1f),
-                            "⚡ Net XP",
-                            if (netXpDay >= 0) "+$netXpDay XP" else "$netXpDay XP",
-                            if (netXpDay >= 0) AppColors.SolarGold else AppColors.CrimsonRose
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(AppColors.BgSurface)
+                                .border(0.8.dp, AppColors.BorderSubtle, RoundedCornerShape(6.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(trailHpFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(AppColors.SolarGold.copy(alpha = 0.55f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(mainHpFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        Brush.horizontalGradient(listOf(bossPrimary, bossSecondary))
+                                    )
+                            )
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        // Primary Tactile Strike Action Button
+                        val canStrike = arena.strikeCharges > 0
+                        Button(
+                            onClick = { vm.unleashBossStrike(context) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (canStrike) bossPrimary else AppColors.BgCardElevated
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Bolt,
+                                contentDescription = null,
+                                tint = if (canStrike) Color.White else AppColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (canStrike) {
+                                    "UNLEASH SENTINEL STRIKE (${arena.strikeCharges})"
+                                } else {
+                                    "FINISH HABITS / GOALS TO CHARGE STRIKES"
+                                },
+                                color = if (canStrike) Color.White else AppColors.TextMuted,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.5.sp
+                            )
+                        }
                     }
                 }
             }
         }
 
-        item(key = "ledger_header") {
+        // 2. Victory Loot Chest Banner (Appears whenever a Boss is defeated)
+        if (arena.pendingLootChests > 0) {
+            item(key = "loot_chest_banner") {
+                StudioGlassCard(
+                    cornerRadius = 22.dp,
+                    accentColor = AppColors.SolarGold,
+                    accentAlpha = 0.85f,
+                    onClick = { vm.openLootChest(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(AppColors.SolarGold.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CardGiftcard,
+                                    contentDescription = null,
+                                    tint = AppColors.SolarGold,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "🎁 ${arena.pendingLootChests} Victory Chest(s) Ready!",
+                                    color = AppColors.SolarGold,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = "Tap to claim bonus XP, Streak Shield & Strike Charge",
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = AppColors.SolarGold,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "OPEN",
+                                color = Color.Black,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Arena Combat Stats Summary
+        item(key = "arena_stats_row") {
+            StaggeredEntrance(index = 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioMetricPill(
+                        modifier = Modifier.weight(1f),
+                        title = "🏆 Bosses Slain",
+                        value = "${arena.bossesDefeated}",
+                        color = AppColors.SolarGold
+                    )
+                    StudioMetricPill(
+                        modifier = Modifier.weight(1f),
+                        title = "💥 Total Damage",
+                        value = "${arena.totalDamageDealt}",
+                        color = AppColors.CrimsonRose
+                    )
+                    StudioMetricPill(
+                        modifier = Modifier.weight(1f),
+                        title = "⚡ Combo Power",
+                        value = "${stats.comboMultiplier}x",
+                        color = AppColors.MintGlow
+                    )
+                }
+            }
+        }
+
+        // 4. Permanent Studio Trophy Showcase
+        item(key = "trophy_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = null,
+                        tint = AppColors.SolarGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Studio Trophy Showcase",
+                        color = AppColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
                 Text(
-                    text = "⏰ Hourly Activity Ledger (6 AM – 11 PM)",
-                    color = AppColors.TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-                Text(
-                    text = "Tap to log",
-                    color = AppColors.CyberCyan,
+                    text = "${vm.unlockedTrophyIds.size}/${TrophyBadge.entries.size} Unlocked",
+                    color = AppColors.MintGlow,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
 
-        val hoursList = (6..23).toList()
-        items(hoursList, key = { "$dateStr-$it" }) { hour24 ->
-            HourlySlotCard(
-                hour24 = hour24,
-                loggedItem = logsForDay[hour24],
-                onClick = { editingHour24 = hour24 },
-                onQuickPenalty = {
-                    vm.logOrUpdateHour(
-                        context = context,
-                        hour24 = hour24,
-                        activityNote = "Wasted time / Unproductive hour",
-                        status = HourProductivityStatus.TIME_WASTED,
-                        date = selectedDate
-                    )
-                },
-                onQuickFlow = {
-                    vm.logOrUpdateHour(
-                        context = context,
-                        hour24 = hour24,
-                        activityNote = "Focused productive work block",
-                        status = HourProductivityStatus.PEAK_FLOW,
-                        date = selectedDate
-                    )
+        val trophyRows = TrophyBadge.entries.chunked(2)
+        itemsIndexed(trophyRows, key = { idx, _ -> "trophy_row_$idx" }) { rowIdx, pair ->
+            StaggeredEntrance(index = (rowIdx + 2).coerceAtMost(6)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { badge ->
+                        val unlocked = vm.unlockedTrophyIds.contains(badge.id)
+                        TrophyBadgeCard(
+                            badge = badge,
+                            unlocked = unlocked,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
-            )
+            }
         }
 
         item { Spacer(Modifier.height(28.dp)) }
     }
+}
 
-    editingHour24?.let { hour ->
-        LogHourActivityDialog(
-            hour24 = hour,
-            existingLog = logsForDay[hour],
-            onDismiss = { editingHour24 = null },
-            onSave = { note, status ->
-                vm.logOrUpdateHour(context, hour, note, status, selectedDate)
-                editingHour24 = null
-            },
-            onDelete = {
-                logsForDay[hour]?.let { vm.deleteHourlyLog(context, it.id) }
-                editingHour24 = null
+@Composable
+fun TrophyBadgeCard(
+    badge: TrophyBadge,
+    unlocked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val accent = Color(badge.accentHex)
+
+    StudioGlassCard(
+        cornerRadius = 20.dp,
+        accentColor = if (unlocked) accent else AppColors.BorderSubtle,
+        accentAlpha = if (unlocked) 0.7f else 0.25f,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(if (unlocked) accent.copy(alpha = 0.20f) else AppColors.BgSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (unlocked) accent else AppColors.BorderSubtle,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (unlocked) {
+                    Text(badge.emoji, fontSize = 22.sp)
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Locked",
+                        tint = AppColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-        )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = badge.title,
+                color = if (unlocked) AppColors.TextPrimary else AppColors.TextSecondary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = badge.description,
+                color = AppColors.TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (unlocked) "EARNED ✓" else "LOCKED",
+                color = if (unlocked) accent else AppColors.TextMuted,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp
+            )
+        }
     }
 }
 
 @Composable
-fun AuditStatPill(
+fun StudioMetricPill(
     modifier: Modifier,
     title: String,
     value: String,
@@ -1628,8 +1868,8 @@ fun AuditStatPill(
     Surface(
         modifier = modifier,
         color = AppColors.BgCardElevated,
-        shape = RoundedCornerShape(13.dp),
-        border = BorderStroke(0.8.dp, color.copy(alpha = 0.3f))
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.8.dp, color.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -1637,103 +1877,12 @@ fun AuditStatPill(
         ) {
             Text(title, color = AppColors.TextSecondary, fontSize = 10.sp)
             Spacer(Modifier.height(2.dp))
-            Text(value, color = color, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-        }
-    }
-}
-
-@Composable
-fun HourlySlotCard(
-    hour24: Int,
-    loggedItem: HourlyLogItem?,
-    onClick: () -> Unit,
-    onQuickPenalty: () -> Unit,
-    onQuickFlow: () -> Unit
-) {
-    val timeLabel = remember(hour24) {
-        LocalTime.of(hour24, 0).format(DateTimeFormatter.ofPattern("hh:00 a"))
-    }
-    val statusColor = loggedItem?.status?.color ?: AppColors.BorderSubtle
-
-    Surface(
-        color = if (loggedItem != null) AppColors.BgCard else AppColors.BgSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            width = 0.9.dp,
-            color = if (loggedItem != null) statusColor.copy(alpha = 0.55f) else AppColors.BorderSubtle
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Surface(
-                color = if (loggedItem != null) statusColor.copy(alpha = 0.16f) else AppColors.BgCardElevated,
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    text = timeLabel,
-                    color = if (loggedItem != null) statusColor else AppColors.TextSecondary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                if (loggedItem != null) {
-                    Text(
-                        text = loggedItem.activityNote,
-                        color = AppColors.TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "${loggedItem.status.label} (${loggedItem.status.shortBadge})",
-                        color = statusColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                } else {
-                    Text("Unlogged hour • Tap to record", color = AppColors.TextMuted, fontSize = 13.sp)
-                }
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AppColors.MintGlow.copy(alpha = 0.16f))
-                        .border(0.8.dp, AppColors.MintGlow.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        .studioBounceClick(onQuickFlow),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("+⚡", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppColors.MintGlow)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AppColors.CrimsonRose.copy(alpha = 0.16f))
-                        .border(0.8.dp, AppColors.CrimsonRose.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        .studioBounceClick(onQuickPenalty),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("-💀", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppColors.CrimsonRose)
-                }
-            }
+            RollingCounterText(
+                text = value,
+                color = color,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }
