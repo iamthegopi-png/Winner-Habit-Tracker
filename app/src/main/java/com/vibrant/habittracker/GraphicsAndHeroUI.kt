@@ -6,13 +6,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,7 +19,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,11 +90,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -635,7 +628,6 @@ fun StudioTitaniumBottomDock(
                 label = "dockCapsule"
             )
 
-            // Gliding Luminous Vision Glass Capsule
             Box(
                 modifier = Modifier
                     .offset(x = capsuleOffset)
@@ -802,7 +794,7 @@ fun ActiveFocusTimerBanner(
 }
 
 // ============================================================================
-// 3. REACTIVE BRAIN MOOD CARD & BRAIN WIDGET STUDIO MODAL
+// 3. LIVE-ANIMATED STUDIO BRAIN MOOD CARD & BRAIN WIDGET STUDIO MODAL
 // ============================================================================
 @Composable
 fun BrainMoodDashboardCard(
@@ -897,26 +889,22 @@ fun BrainMoodDashboardCard(
                 )
             }
 
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
 
             AnimatedContent(
                 targetState = snapshot.mood,
                 transitionSpec = {
                     (scaleIn(
-                        initialScale = 0.85f,
+                        initialScale = 0.82f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                    ) + fadeIn(tween(240))) togetherWith fadeOut(tween(160))
+                    ) + fadeIn(tween(260))) togetherWith fadeOut(tween(160))
                 },
-                label = "brainMiniMorph"
+                label = "brainLiveMorph"
             ) { mood ->
-                val bmp = remember(mood) {
-                    BrainCharacterRenderer.renderBrainBitmap(mood, sizePx = 220).asImageBitmap()
-                }
-                Image(
-                    bitmap = bmp,
-                    contentDescription = "Brain Mood Character",
-                    modifier = Modifier.size(78.dp),
-                    contentScale = ContentScale.Fit
+                StudioBrainAnimatedCanvas(
+                    mood = mood,
+                    animateMotion = true,
+                    modifier = Modifier.size(86.dp)
                 )
             }
         }
@@ -945,17 +933,6 @@ fun BrainMoodWidgetStudioModal(
         Color(displayedSnapshot.borderHex).copy(alpha = 0.6f),
         tween(450),
         label = "studioBorder"
-    )
-
-    val infinite = rememberInfiniteTransition(label = "brainFloat")
-    val floatY by infinite.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "brainFloatY"
     )
 
     Dialog(
@@ -1005,10 +982,14 @@ fun BrainMoodWidgetStudioModal(
 
                 Box(
                     modifier = Modifier
-                        .size(width = 250.dp, height = 250.dp)
+                        .size(width = 258.dp, height = 258.dp)
                         .clip(RoundedCornerShape(32.dp))
                         .background(Brush.linearGradient(listOf(bgStart, bgEnd)))
-                        .border(1.4.dp, borderCol, RoundedCornerShape(32.dp))
+                        .border(
+                            width = 1.4.dp,
+                            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), borderCol)),
+                            shape = RoundedCornerShape(32.dp)
+                        )
                         .padding(20.dp)
                 ) {
                     Column(modifier = Modifier.align(Alignment.TopStart)) {
@@ -1030,7 +1011,7 @@ fun BrainMoodWidgetStudioModal(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .width(112.dp)
+                            .width(114.dp)
                     ) {
                         Text(
                             text = displayedSnapshot.headlineText,
@@ -1052,23 +1033,17 @@ fun BrainMoodWidgetStudioModal(
                         targetState = displayedSnapshot.mood,
                         transitionSpec = {
                             (scaleIn(
-                                initialScale = 0.8f,
+                                initialScale = 0.78f,
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                            ) + fadeIn(tween(240))) togetherWith fadeOut(tween(150))
+                            ) + fadeIn(tween(260))) togetherWith fadeOut(tween(150))
                         },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .graphicsLayer { translationY = floatY },
+                        modifier = Modifier.align(Alignment.BottomEnd),
                         label = "brainStudioChar"
                     ) { mood ->
-                        val bmp = remember(mood) {
-                            BrainCharacterRenderer.renderBrainBitmap(mood, sizePx = 280).asImageBitmap()
-                        }
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = "Brain Preview",
-                            modifier = Modifier.size(118.dp),
-                            contentScale = ContentScale.Fit
+                        StudioBrainAnimatedCanvas(
+                            mood = mood,
+                            animateMotion = true,
+                            modifier = Modifier.size(126.dp)
                         )
                     }
                 }
@@ -1206,316 +1181,8 @@ fun BrainMoodWidgetStudioModal(
 }
 
 // ============================================================================
-// 4. 3D-SHADED DARK KNIGHT SENTINEL CANVAS, HERO CARD & ARMORY
+// 4. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL (Powered by StudioCharacterArt)
 // ============================================================================
-@Composable
-fun DarkKnight3DCanvas(
-    stage: CharacterStage,
-    modifier: Modifier = Modifier,
-    animateStudioLight: Boolean = false
-) {
-    val primary = Color(stage.primaryColorHex)
-    val secondary = Color(stage.secondaryColorHex)
-    val capeBase = Color(stage.capeColorHex)
-
-    val hoverY: Float
-    val auraPulse: Float
-    if (animateStudioLight) {
-        val infinite = rememberInfiniteTransition(label = "knight3d")
-        val y by infinite.animateFloat(
-            initialValue = -5f,
-            targetValue = 5f,
-            animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "floatY"
-        )
-        val p by infinite.animateFloat(
-            initialValue = 0.88f,
-            targetValue = 1.06f,
-            animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "auraScale"
-        )
-        hoverY = y
-        auraPulse = p
-    } else {
-        hoverY = 0f
-        auraPulse = 1f
-    }
-
-    Canvas(modifier = modifier.graphicsLayer { translationY = hoverY }) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.5f
-        val cy = h * 0.55f
-        val tier = stage.stageNumber
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primary.copy(alpha = (0.30f + tier * 0.04f).coerceAtMost(0.58f)),
-                    secondary.copy(alpha = 0.14f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy - h * 0.08f),
-                radius = w * 0.49f * auraPulse
-            ),
-            radius = w * 0.49f * auraPulse,
-            center = Offset(cx, cy - h * 0.08f)
-        )
-
-        if (tier >= 6) {
-            drawCircle(
-                brush = Brush.sweepGradient(listOf(AppColors.SolarGold, primary, Color.Transparent, AppColors.SolarGold)),
-                radius = w * 0.44f,
-                center = Offset(cx, cy - h * 0.06f),
-                style = Stroke(width = 2.dp.toPx())
-            )
-        }
-
-        val capeSpread = if (tier >= 4) 0.46f else 0.37f
-        val backCape = Path().apply {
-            moveTo(cx - w * 0.22f, cy - h * 0.16f)
-            lineTo(cx + w * 0.22f, cy - h * 0.16f)
-            lineTo(cx + w * capeSpread, cy + h * 0.36f)
-            lineTo(cx + w * 0.24f, cy + h * 0.30f)
-            lineTo(cx + w * 0.11f, cy + h * 0.39f)
-            lineTo(cx, cy + h * 0.32f)
-            lineTo(cx - w * 0.11f, cy + h * 0.39f)
-            lineTo(cx - w * 0.24f, cy + h * 0.30f)
-            lineTo(cx - w * capeSpread, cy + h * 0.36f)
-            close()
-        }
-        drawPath(
-            path = backCape,
-            brush = Brush.verticalGradient(listOf(capeBase, Color(0xFF0A0D14), Color(0xFF04060A)))
-        )
-        drawPath(
-            path = backCape,
-            brush = Brush.linearGradient(
-                colors = listOf(primary.copy(alpha = 0.70f), Color.Transparent, secondary.copy(alpha = 0.58f)),
-                start = Offset(0f, cy - h * 0.15f),
-                end = Offset(w, cy + h * 0.35f)
-            ),
-            style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        if (tier >= 3) {
-            val collar = Path().apply {
-                moveTo(cx - w * 0.24f, cy - h * 0.12f)
-                lineTo(cx - w * 0.19f, cy - h * 0.26f)
-                lineTo(cx + w * 0.19f, cy - h * 0.26f)
-                lineTo(cx + w * 0.24f, cy - h * 0.12f)
-                close()
-            }
-            drawPath(collar, brush = Brush.verticalGradient(listOf(Color(0xFF233046), Color(0xFF090D16))))
-            drawPath(collar, color = primary.copy(alpha = 0.6f), style = Stroke(width = 1.2.dp.toPx()))
-        }
-
-        val shoulderHalf = w * (0.25f + tier * 0.011f)
-        val waistHalf = w * 0.14f
-        val torsoBase = Path().apply {
-            moveTo(cx - shoulderHalf, cy - h * 0.13f)
-            lineTo(cx - w * 0.13f, cy - h * 0.19f)
-            lineTo(cx + w * 0.13f, cy - h * 0.19f)
-            lineTo(cx + shoulderHalf, cy - h * 0.13f)
-            lineTo(cx + waistHalf, cy + h * 0.25f)
-            lineTo(cx, cy + h * 0.31f)
-            lineTo(cx - waistHalf, cy + h * 0.25f)
-            close()
-        }
-        drawPath(
-            path = torsoBase,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF3A4B66), Color(0xFF161E2E), Color(0xFF070A11)),
-                start = Offset(cx - shoulderHalf, cy - h * 0.20f),
-                end = Offset(cx + shoulderHalf, cy + h * 0.28f)
-            )
-        )
-        drawPath(
-            path = torsoBase,
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), primary.copy(alpha = 0.88f))),
-            style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        val leftPec = Path().apply {
-            moveTo(cx - w * 0.015f, cy - h * 0.13f)
-            lineTo(cx - shoulderHalf * 0.72f, cy - h * 0.11f)
-            lineTo(cx - shoulderHalf * 0.62f, cy + h * 0.02f)
-            lineTo(cx - w * 0.015f, cy + h * 0.04f)
-            close()
-        }
-        val rightPec = Path().apply {
-            moveTo(cx + w * 0.015f, cy - h * 0.13f)
-            lineTo(cx + shoulderHalf * 0.72f, cy - h * 0.11f)
-            lineTo(cx + shoulderHalf * 0.62f, cy + h * 0.02f)
-            lineTo(cx + w * 0.015f, cy + h * 0.04f)
-            close()
-        }
-        drawPath(leftPec, brush = Brush.linearGradient(listOf(Color(0xFF52637D), Color(0xFF1E293B))))
-        drawPath(rightPec, brush = Brush.linearGradient(listOf(Color(0xFF2B3A52), Color(0xFF0F172A))))
-
-        for (seg in 0..2) {
-            val topY = cy + h * (0.06f + seg * 0.055f)
-            val segW = waistHalf * (0.78f - seg * 0.08f)
-            drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(Color(0xFF394861), Color(0xFF111827))),
-                topLeft = Offset(cx - segW, topY),
-                size = Size(segW * 2f, h * 0.038f),
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-            )
-        }
-
-        if (tier >= 2) {
-            val leftPauldron = Path().apply {
-                moveTo(cx - shoulderHalf * 1.12f, cy - h * 0.09f)
-                lineTo(cx - shoulderHalf * 0.56f, cy - h * 0.21f)
-                lineTo(cx - shoulderHalf * 0.44f, cy - h * 0.02f)
-                lineTo(cx - shoulderHalf * 0.92f, cy + h * 0.02f)
-                close()
-            }
-            val rightPauldron = Path().apply {
-                moveTo(cx + shoulderHalf * 1.12f, cy - h * 0.09f)
-                lineTo(cx + shoulderHalf * 0.56f, cy - h * 0.21f)
-                lineTo(cx + shoulderHalf * 0.44f, cy - h * 0.02f)
-                lineTo(cx + shoulderHalf * 0.92f, cy + h * 0.02f)
-                close()
-            }
-            val pauldronBrush = Brush.linearGradient(
-                if (tier >= 5) listOf(AppColors.SolarGold, primary) else listOf(Color(0xFF51637D), Color(0xFF111827))
-            )
-            drawPath(leftPauldron, brush = pauldronBrush)
-            drawPath(rightPauldron, brush = pauldronBrush)
-            drawPath(leftPauldron, color = primary.copy(alpha = 0.88f), style = Stroke(width = 1.3.dp.toPx()))
-            drawPath(rightPauldron, color = primary.copy(alpha = 0.88f), style = Stroke(width = 1.3.dp.toPx()))
-        }
-
-        val crestCy = cy - h * 0.03f
-        val wingedEmblem = Path().apply {
-            moveTo(cx, crestCy - h * 0.045f)
-            lineTo(cx + w * 0.04f, crestCy - h * 0.015f)
-            lineTo(cx + w * 0.145f, crestCy - h * 0.04f)
-            lineTo(cx + w * 0.105f, crestCy + h * 0.02f)
-            lineTo(cx + w * 0.045f, crestCy + h * 0.015f)
-            lineTo(cx, crestCy + h * 0.055f)
-            lineTo(cx - w * 0.045f, crestCy + h * 0.015f)
-            lineTo(cx - w * 0.105f, crestCy + h * 0.02f)
-            lineTo(cx - w * 0.145f, crestCy - h * 0.04f)
-            lineTo(cx - w * 0.04f, crestCy - h * 0.015f)
-            close()
-        }
-        drawPath(wingedEmblem, color = if (tier >= 3) primary else Color(0xFF0A0E17))
-        drawPath(
-            path = wingedEmblem,
-            color = if (tier >= 5) AppColors.SolarGold else Color.White.copy(alpha = 0.78f),
-            style = Stroke(width = 1.2.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        val beltY = cy + h * 0.23f
-        drawLine(
-            color = if (tier >= 2) AppColors.SolarGold else Color(0xFF475569),
-            start = Offset(cx - waistHalf * 1.05f, beltY),
-            end = Offset(cx + waistHalf * 1.05f, beltY),
-            strokeWidth = 3.2.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawRoundRect(
-            color = if (tier >= 5) Color.White else AppColors.SolarGold,
-            topLeft = Offset(cx - w * 0.035f, beltY - h * 0.02f),
-            size = Size(w * 0.07f, h * 0.04f),
-            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-        )
-
-        val headTop = cy - h * 0.40f
-        val headBot = cy - h * 0.17f
-        val cowlPath = Path().apply {
-            moveTo(cx - w * 0.125f, headTop + h * 0.055f)
-            lineTo(cx - w * 0.145f, headTop - h * 0.085f)
-            lineTo(cx - w * 0.075f, headTop + h * 0.015f)
-            lineTo(cx, headTop - h * 0.01f)
-            lineTo(cx + w * 0.075f, headTop + h * 0.015f)
-            lineTo(cx + w * 0.145f, headTop - h * 0.085f)
-            lineTo(cx + w * 0.125f, headTop + h * 0.055f)
-            lineTo(cx + w * 0.12f, headBot - h * 0.045f)
-            lineTo(cx + w * 0.06f, headBot + h * 0.015f)
-            lineTo(cx, headBot + h * 0.03f)
-            lineTo(cx - w * 0.06f, headBot + h * 0.015f)
-            lineTo(cx - w * 0.12f, headBot - h * 0.045f)
-            close()
-        }
-        drawPath(
-            path = cowlPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF3E4F6A), Color(0xFF111827), Color(0xFF05070B)),
-                start = Offset(cx - w * 0.14f, headTop),
-                end = Offset(cx + w * 0.14f, headBot)
-            )
-        )
-
-        val jawPlate = Path().apply {
-            moveTo(cx - w * 0.065f, headBot - h * 0.045f)
-            lineTo(cx + w * 0.065f, headBot - h * 0.045f)
-            lineTo(cx + w * 0.045f, headBot + h * 0.01f)
-            lineTo(cx, headBot + h * 0.022f)
-            lineTo(cx - w * 0.045f, headBot + h * 0.01f)
-            close()
-        }
-        drawPath(jawPlate, color = Color(0xFF1E293B))
-        drawPath(
-            path = cowlPath,
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), primary)),
-            style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        val eyeY = (headTop + headBot) * 0.50f
-        val eyeColor = if (tier >= 2) Color.White else AppColors.CyberCyan
-        drawLine(
-            color = eyeColor,
-            start = Offset(cx - w * 0.085f, eyeY - h * 0.012f),
-            end = Offset(cx - w * 0.025f, eyeY + h * 0.008f),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = eyeColor,
-            start = Offset(cx + w * 0.085f, eyeY - h * 0.012f),
-            end = Offset(cx + w * 0.025f, eyeY + h * 0.008f),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-
-        if (tier >= 4) {
-            val leftG = Offset(cx - shoulderHalf * 1.02f, cy + h * 0.14f)
-            val rightG = Offset(cx + shoulderHalf * 1.02f, cy + h * 0.14f)
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White, primary, Color.Transparent), leftG, w * 0.095f),
-                radius = w * 0.095f,
-                center = leftG
-            )
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White, secondary, Color.Transparent), rightG, w * 0.095f),
-                radius = w * 0.095f,
-                center = rightG
-            )
-            for (f in 0..1) {
-                val dy = f * h * 0.045f
-                drawLine(
-                    color = primary,
-                    start = Offset(leftG.x - w * 0.02f, leftG.y - dy),
-                    end = Offset(leftG.x - w * 0.075f, leftG.y - dy - h * 0.03f),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = secondary,
-                    start = Offset(rightG.x + w * 0.02f, rightG.y - dy),
-                    end = Offset(rightG.x + w * 0.075f, rightG.y - dy - h * 0.03f),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-    }
-}
-
 @Composable
 fun SentinelHeroCard(
     vm: HabitTrackerViewModel,
@@ -1544,9 +1211,9 @@ fun SentinelHeroCard(
             ) {
                 DarkKnight3DCanvas(
                     stage = stats.stage,
-                    animateStudioLight = false,
+                    animateStudioLight = true,
                     modifier = Modifier
-                        .size(90.dp)
+                        .size(94.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.radialGradient(listOf(stageColor.copy(alpha = 0.18f), AppColors.BgDeep))
@@ -1750,7 +1417,7 @@ fun DarkKnightArmoryModal(
                         stage = previewStage,
                         animateStudioLight = true,
                         modifier = Modifier
-                            .size(205.dp)
+                            .size(216.dp)
                             .clip(RoundedCornerShape(30.dp))
                             .background(
                                 Brush.radialGradient(
@@ -1924,235 +1591,7 @@ fun EarnedStatProgressBar(label: String, statValue: Int, color: Color) {
 }
 
 // ============================================================================
-// 5. NEW 3D SHADOW BOSS CANVAS (Hit-Recoil, Plasma Slash Beam & Archetypes)
-// ============================================================================
-@Composable
-fun ShadowBoss3DCanvas(
-    archetype: BossArchetype,
-    bossLevel: Int,
-    strikeSignal: Int,
-    wasCrit: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val primary = Color(archetype.primaryHex)
-    val secondary = Color(archetype.secondaryHex)
-
-    // Event-driven hit recoil + plasma slash animation (runs ONLY when you strike!)
-    val recoilX = remember { Animatable(0f) }
-    val slashProgress = remember { Animatable(1f) }
-    val hitFlash = remember { Animatable(0f) }
-
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            slashProgress.snapTo(0f)
-            hitFlash.snapTo(1f)
-            recoilX.snapTo(if (wasCrit) 20f else 12f)
-            recoilX.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioHighBouncy,
-                    stiffness = Spring.StiffnessHigh
-                )
-            )
-        }
-    }
-
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            slashProgress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
-        }
-    }
-
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            hitFlash.animateTo(0f, tween(300, easing = LinearOutSlowInEasing))
-        }
-    }
-
-    // Gentle hover only while on the Arena tab
-    val infinite = rememberInfiniteTransition(label = "bossFloat")
-    val bossFloatY by infinite.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bossFloatY"
-    )
-
-    Canvas(
-        modifier = modifier.graphicsLayer {
-            translationX = recoilX.value
-            translationY = bossFloatY
-        }
-    ) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.5f
-        val cy = h * 0.52f
-        val variant = archetype.ordinal
-
-        // 1. Menacing Volumetric Energy Aura
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primary.copy(alpha = 0.42f + hitFlash.value * 0.35f),
-                    secondary.copy(alpha = 0.14f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = w * 0.48f
-            ),
-            radius = w * 0.48f,
-            center = Offset(cx, cy)
-        )
-
-        // Orbiting Shadow Runes Ring
-        drawCircle(
-            brush = Brush.sweepGradient(listOf(primary, Color.Transparent, secondary, Color.Transparent, primary)),
-            radius = w * 0.41f,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2.dp.toPx())
-        )
-
-        // 2. Sculpted Shadow Spikes / Wings Behind Boss
-        val wingSpan = if (variant == 1 || variant == 4) 0.46f else 0.40f
-        val leftWing = Path().apply {
-            moveTo(cx - w * 0.16f, cy - h * 0.12f)
-            lineTo(cx - w * wingSpan, cy - h * 0.30f)
-            lineTo(cx - w * 0.34f, cy - h * 0.02f)
-            lineTo(cx - w * (wingSpan - 0.04f), cy + h * 0.16f)
-            lineTo(cx - w * 0.16f, cy + h * 0.08f)
-            close()
-        }
-        val rightWing = Path().apply {
-            moveTo(cx + w * 0.16f, cy - h * 0.12f)
-            lineTo(cx + w * wingSpan, cy - h * 0.30f)
-            lineTo(cx + w * 0.34f, cy - h * 0.02f)
-            lineTo(cx + w * (wingSpan - 0.04f), cy + h * 0.16f)
-            lineTo(cx + w * 0.16f, cy + h * 0.08f)
-            close()
-        }
-        drawPath(leftWing, brush = Brush.linearGradient(listOf(Color(0xFF1E1B2E), primary.copy(alpha = 0.65f))))
-        drawPath(rightWing, brush = Brush.linearGradient(listOf(Color(0xFF1E1B2E), primary.copy(alpha = 0.65f))))
-
-        // 3. Armored Monolith Torso
-        val body = Path().apply {
-            moveTo(cx, cy - h * 0.34f)
-            lineTo(cx + w * 0.25f, cy - h * 0.16f)
-            lineTo(cx + w * 0.21f, cy + h * 0.18f)
-            lineTo(cx, cy + h * 0.36f)
-            lineTo(cx - w * 0.21f, cy + h * 0.18f)
-            lineTo(cx - w * 0.25f, cy - h * 0.16f)
-            close()
-        }
-        drawPath(
-            path = body,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF2D253B), Color(0xFF130F1D), Color(0xFF07050C)),
-                start = Offset(cx - w * 0.24f, cy - h * 0.32f),
-                end = Offset(cx + w * 0.24f, cy + h * 0.34f)
-            )
-        )
-        drawPath(
-            path = body,
-            brush = Brush.linearGradient(listOf(primary, secondary)),
-            style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        // 4. Archetype Crown / Curved Horns
-        val leftHorn = Path().apply {
-            moveTo(cx - w * 0.11f, cy - h * 0.24f)
-            lineTo(cx - w * 0.22f, cy - h * 0.42f)
-            lineTo(cx - w * 0.05f, cy - h * 0.30f)
-            close()
-        }
-        val rightHorn = Path().apply {
-            moveTo(cx + w * 0.11f, cy - h * 0.24f)
-            lineTo(cx + w * 0.22f, cy - h * 0.42f)
-            lineTo(cx + w * 0.05f, cy - h * 0.30f)
-            close()
-        }
-        drawPath(leftHorn, brush = Brush.verticalGradient(listOf(secondary, primary)))
-        drawPath(rightHorn, brush = Brush.verticalGradient(listOf(secondary, primary)))
-
-        if (bossLevel >= 3) {
-            // Center Obsidian Crown Spike for Higher-Tier Bosses
-            val centerSpike = Path().apply {
-                moveTo(cx - w * 0.04f, cy - h * 0.31f)
-                lineTo(cx, cy - h * 0.45f)
-                lineTo(cx + w * 0.04f, cy - h * 0.31f)
-                close()
-            }
-            drawPath(centerSpike, color = AppColors.SolarGold)
-        }
-
-        // 5. Glowing Boss Core & Fierce Eyes
-        val corePath = Path().apply {
-            moveTo(cx, cy - h * 0.02f)
-            lineTo(cx + w * 0.10f, cy + h * 0.09f)
-            lineTo(cx, cy + h * 0.21f)
-            lineTo(cx - w * 0.10f, cy + h * 0.09f)
-            close()
-        }
-        drawPath(
-            path = corePath,
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White, secondary, primary),
-                center = Offset(cx, cy + h * 0.09f),
-                radius = w * 0.14f
-            )
-        )
-
-        val eyeY = cy - h * 0.14f
-        drawLine(
-            color = if (hitFlash.value > 0.3f) Color.White else secondary,
-            start = Offset(cx - w * 0.12f, eyeY - h * 0.02f),
-            end = Offset(cx - w * 0.03f, eyeY + h * 0.015f),
-            strokeWidth = 3.5.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = if (hitFlash.value > 0.3f) Color.White else secondary,
-            start = Offset(cx + w * 0.12f, eyeY - h * 0.02f),
-            end = Offset(cx + w * 0.03f, eyeY + h * 0.015f),
-            strokeWidth = 3.5.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-
-        // 6. White Impact Flash Overlay when Struck
-        if (hitFlash.value > 0.02f) {
-            drawPath(body, color = Color.White.copy(alpha = hitFlash.value * 0.55f))
-        }
-
-        // 7. Diagonal Plasma Slash Beam across the Boss
-        val s = slashProgress.value
-        if (s < 0.98f) {
-            val slashColor = if (wasCrit) AppColors.SolarGold else AppColors.CyberCyan
-            val startX = w * 0.14f
-            val startY = h * 0.80f
-            val endX = startX + (w * 0.72f) * s
-            val endY = startY - (h * 0.64f) * s
-            val alpha = (1f - s).coerceIn(0f, 1f)
-
-            drawLine(
-                color = slashColor.copy(alpha = alpha * 0.65f),
-                start = Offset(startX, startY),
-                end = Offset(endX, endY),
-                strokeWidth = (if (wasCrit) 14f else 9f).dp.toPx() * alpha,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color.White.copy(alpha = alpha),
-                start = Offset(startX, startY),
-                end = Offset(endX, endY),
-                strokeWidth = (if (wasCrit) 5f else 3.2f).dp.toPx() * alpha,
-                cap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-// ============================================================================
-// 6. DAILY QUESTS, GPU 16-WEEK HEATMAP, SHARED BUTTONS & CELEBRATION OVERLAY
+// 5. DAILY QUESTS, GPU 16-WEEK HEATMAP, SHARED BUTTONS & CELEBRATION OVERLAY
 // ============================================================================
 @Composable
 fun DailyBonusQuestsRow(
@@ -2412,8 +1851,8 @@ fun StudioFullScreenCelebrationOverlay(
             ) {
                 DarkKnight3DCanvas(
                     stage = stage,
-                    animateStudioLight = false,
-                    modifier = Modifier.size(96.dp)
+                    animateStudioLight = true,
+                    modifier = Modifier.size(106.dp)
                 )
                 Spacer(Modifier.height(10.dp))
                 Surface(
