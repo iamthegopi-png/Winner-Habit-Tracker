@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Auto-Configure Modular Alpha Studio v7 Project & Widgets
+      - name: Auto-Configure Modular Alpha Studio v8 Apex Arena & Widgets
         run: |
           mkdir -p app/src/main/java/com/vibrant/habittracker
           mkdir -p app/src/main/res/drawable
@@ -30,7 +30,7 @@ jobs:
           mkdir -p app/src/main/res/xml
           mkdir -p app/src/main/res/values
 
-          # Move any .kt files accidentally committed to the repository root into the package folder
+          # Move any .kt files committed at repo root into the package directory
           for ktfile in *.kt; do
             if [ -f "$ktfile" ]; then
               cp "$ktfile" "app/src/main/java/com/vibrant/habittracker/$ktfile"
@@ -38,7 +38,7 @@ jobs:
             fi
           done
 
-          # Safety net: remove legacy monolithic HabitTrackerCore.kt once split files exist
+          # Remove legacy monolithic HabitTrackerCore.kt if present
           if [ -f "app/src/main/java/com/vibrant/habittracker/ModelsAndTheme.kt" ]; then
             rm -f app/src/main/java/com/vibrant/habittracker/HabitTrackerCore.kt
           fi
@@ -80,7 +80,7 @@ jobs:
           }
           EOF
 
-          # 4. Create app/build.gradle.kts (Release-Optimized for Zero Lag & Low Battery)
+          # 4. Create app/build.gradle.kts (Release-Optimized for 120fps & Low Battery)
           cat << 'EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
@@ -96,8 +96,8 @@ jobs:
                   applicationId = "com.vibrant.habittracker"
                   minSdk = 26
                   targetSdk = 35
-                  versionCode = 7
-                  versionName = "7.0.0-MindState"
+                  versionCode = 8
+                  versionName = "8.0.0-ApexArena"
               }
 
               buildTypes {
@@ -409,7 +409,7 @@ jobs:
                   <TextView android:id="@+id/widget_header_title" android:layout_height="wrap_content" android:layout_weight="1" android:layout_width="0dp" android:text="⚡ ALPHA HABITS" android:textColor="#FFF8FAFC" android:textSize="13sp" android:textStyle="bold"/>
                   <TextView android:id="@+id/widget_header_score" android:layout_height="wrap_content" android:layout_width="wrap_content" android:text="0/0 Done" android:textColor="#FF34D399" android:textSize="12sp" android:textStyle="bold"/>
               </LinearLayout>
-              <TextView android:id="@+id/widget_subtitle" android:layout_height="wrap_content" android:layout_width="match_parent" android:paddingBottom="6dp" android:text="Complete daily disciplines to keep your mind sharp" android:textColor="#FF94A3B8" android:textSize="10sp"/>
+              <TextView android:id="@+id/widget_subtitle" android:layout_height="wrap_content" android:layout_width="match_parent" android:paddingBottom="6dp" android:text="Complete daily disciplines to power your Arena Strikes" android:textColor="#FF94A3B8" android:textSize="10sp"/>
               <LinearLayout android:gravity="center_vertical" android:id="@+id/widget_row_1" android:layout_height="wrap_content" android:layout_width="match_parent" android:orientation="horizontal" android:paddingBottom="4dp" android:paddingTop="4dp">
                   <TextView android:id="@+id/widget_title_1" android:layout_height="wrap_content" android:layout_weight="1" android:layout_width="0dp" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="13sp"/>
                   <TextView android:background="@drawable/widget_btn_pending" android:gravity="center" android:id="@+id/widget_btn_1" android:layout_height="30dp" android:layout_width="34dp" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
@@ -585,6 +585,6 @@ jobs:
       - name: Upload Optimized APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlphaStudio-v7-MindState-APK
+          name: AlphaStudio-v8-ApexArena-APK
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
