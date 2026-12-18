@@ -1,22 +1,16 @@
 package com.vibrant.habittracker
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -105,12 +99,10 @@ fun StudioBrainAnimatedCanvas(
     } else {
         -(breathPhase - 0.5f) * 9f
     }
-    val tiltZ = if (mood == BrainMoodState.RADIANT_HAPPY) {
-        (breathPhase - 0.5f) * 4.5f
-    } else if (mood == BrainMoodState.ROTTEN_SAD) {
-        -2.5f + (breathPhase - 0.5f) * 2.2f
-    } else {
-        0f
+    val tiltZ = when (mood) {
+        BrainMoodState.RADIANT_HAPPY -> (breathPhase - 0.5f) * 4.5f
+        BrainMoodState.ROTTEN_SAD -> -2.5f + (breathPhase - 0.5f) * 2.2f
+        else -> 0f
     }
 
     val (specTop, hi, mid, shadow, deep, outline, neckLight, neckMid, glowColor) = when (mood) {
@@ -149,7 +141,6 @@ fun StudioBrainAnimatedCanvas(
         val cx = w * 0.50f
         val cy = h * 0.49f
 
-        // 1. Studio Volumetric Ambient Halo
         val haloRadius = (w * (0.45f + breathPhase * 0.05f)).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
@@ -166,7 +157,6 @@ fun StudioBrainAnimatedCanvas(
             blendMode = BlendMode.Screen
         )
 
-        // 2. Sculpted Neck & Shoulders
         val neckPath = Path().apply {
             moveTo(cx - w * 0.135f, cy + h * 0.23f)
             cubicTo(cx - w * 0.13f, cy + h * 0.36f, cx - w * 0.19f, cy + h * 0.43f, cx - w * 0.25f, h * 0.99f)
@@ -176,11 +166,7 @@ fun StudioBrainAnimatedCanvas(
         }
         drawPath(
             path = neckPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(deep, neckMid, neckLight),
-                startY = cy + h * 0.24f,
-                endY = h
-            )
+            brush = Brush.verticalGradient(listOf(deep, neckMid, neckLight), cy + h * 0.24f, h)
         )
         drawPath(
             path = neckPath,
@@ -188,7 +174,6 @@ fun StudioBrainAnimatedCanvas(
             style = Stroke(width = (w * 0.017f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
         )
 
-        // 3. Sculpted Dual-Hemisphere Silhouette
         val brainPath = Path().apply {
             moveTo(cx, cy - h * 0.26f)
             cubicTo(cx + w * 0.07f, cy - h * 0.38f, cx + w * 0.28f, cy - h * 0.37f, cx + w * 0.34f, cy - h * 0.20f)
@@ -201,7 +186,6 @@ fun StudioBrainAnimatedCanvas(
             close()
         }
 
-        // Base 3D Subsurface Fill
         drawPath(
             path = brainPath,
             brush = Brush.radialGradient(
@@ -211,7 +195,6 @@ fun StudioBrainAnimatedCanvas(
             )
         )
 
-        // 4. Clipped Internal 3D Gyri Folds, Bounce Light & Rim Specular
         clipPath(brainPath) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -255,19 +238,16 @@ fun StudioBrainAnimatedCanvas(
             )
 
             for (fold in folds) {
-                // Soft deep crevice AO
                 drawPath(
                     path = fold,
                     color = deep.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.62f else 0.42f),
                     style = Stroke(width = w * 0.038f, cap = StrokeCap.Round)
                 )
-                // Glossy top-left fold highlight
                 drawPath(
                     path = fold,
                     color = specTop.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.28f else 0.52f),
                     style = Stroke(width = w * 0.018f, cap = StrokeCap.Round)
                 )
-                // Crisp sulcus center line
                 drawPath(
                     path = fold,
                     color = outline.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.72f else 0.50f),
@@ -275,7 +255,6 @@ fun StudioBrainAnimatedCanvas(
                 )
             }
 
-            // Animated electric neural synapse pulse when Focused or Happy
             if (mood == BrainMoodState.FOCUSED_GOOD || mood == BrainMoodState.RADIANT_HAPPY) {
                 val sparkX = cx - w * 0.26f + w * 0.52f * fxCycle
                 val sparkY = cy - h * 0.21f + sin(fxCycle * PI * 2.0).toFloat() * h * 0.04f
@@ -293,26 +272,17 @@ fun StudioBrainAnimatedCanvas(
 
             if (mood == BrainMoodState.ROTTEN_SAD) {
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x554E5438), Color.Transparent),
-                        center = Offset(cx - w * 0.24f, cy - h * 0.17f),
-                        radius = (w * 0.11f).coerceAtLeast(1f)
-                    ),
+                    brush = Brush.radialGradient(listOf(Color(0x554E5438), Color.Transparent), Offset(cx - w * 0.24f, cy - h * 0.17f), (w * 0.11f).coerceAtLeast(1f)),
                     radius = w * 0.11f,
                     center = Offset(cx - w * 0.24f, cy - h * 0.17f)
                 )
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x554E5438), Color.Transparent),
-                        center = Offset(cx + w * 0.26f, cy + h * 0.10f),
-                        radius = (w * 0.12f).coerceAtLeast(1f)
-                    ),
+                    brush = Brush.radialGradient(listOf(Color(0x554E5438), Color.Transparent), Offset(cx + w * 0.26f, cy + h * 0.10f), (w * 0.12f).coerceAtLeast(1f)),
                     radius = w * 0.12f,
                     center = Offset(cx + w * 0.26f, cy + h * 0.10f)
                 )
             }
 
-            // Upper-left & upper-right studio rim sheen
             drawArc(
                 color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.18f else 0.44f),
                 startAngle = 192f,
@@ -333,14 +303,12 @@ fun StudioBrainAnimatedCanvas(
             )
         }
 
-        // Outer Brain Silhouette Contour
         drawPath(
             path = brainPath,
             color = outline,
             style = Stroke(width = (w * 0.018f).coerceAtLeast(1.3f), join = StrokeJoin.Round)
         )
 
-        // 5. Expressive Eyes (With Natural Blinking) & Mood FX
         val leftX = cx - w * 0.145f
         val rightX = cx + w * 0.145f
         val eyeY = cy + h * 0.018f
@@ -376,7 +344,6 @@ fun StudioBrainAnimatedCanvas(
                 }
                 drawPath(smile, color = outline, style = Stroke(width = w * 0.015f))
 
-                // Orbiting Twinkling Studio Stars
                 val starPulse = 0.72f + 0.35f * sin(fxCycle * PI * 2.0).toFloat()
                 drawComposeSparkleStar(cx - w * 0.37f, cy - h * 0.27f, w * 0.060f * starPulse, Color(0xFFFDE047))
                 drawComposeSparkleStar(cx + w * 0.38f, cy - h * 0.24f, w * 0.048f * (1.35f - starPulse * 0.4f), Color.White)
@@ -421,7 +388,6 @@ fun StudioBrainAnimatedCanvas(
                 }
                 drawPath(mouth, color = outline, style = Stroke(width = w * 0.019f, cap = StrokeCap.Round))
 
-                // Animated sliding glossy sweat droplet
                 val dropY = cy - h * 0.21f + h * 0.09f * fxCycle
                 val dropAlpha = (1f - fxCycle * 0.7f).coerceIn(0.15f, 1f)
                 val r = w * 0.048f
@@ -436,7 +402,6 @@ fun StudioBrainAnimatedCanvas(
             }
 
             BrainMoodState.ROTTEN_SAD -> {
-                // Deep sunken exhausted under-eye shadows
                 drawCircle(
                     brush = Brush.radialGradient(listOf(Color(0xB84D2936), Color.Transparent), Offset(leftX, eyeY + h * 0.055f), (w * 0.135f).coerceAtLeast(1f)),
                     radius = w * 0.135f,
@@ -448,7 +413,6 @@ fun StudioBrainAnimatedCanvas(
                     center = Offset(rightX, eyeY + h * 0.055f)
                 )
 
-                // Double under-eye crease folds
                 drawArc(outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(leftX - w * 0.105f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
                 drawArc(outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(rightX - w * 0.09f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
 
@@ -463,7 +427,6 @@ fun StudioBrainAnimatedCanvas(
                 }
                 drawPath(frown, color = outline, style = Stroke(width = w * 0.022f, cap = StrokeCap.Round))
 
-                // Drifting gloomy exhaustion wisps rising upward
                 val wispY = cy - h * 0.24f - h * 0.14f * fxCycle
                 val wispAlpha = sin(fxCycle * PI).toFloat().coerceIn(0f, 1f) * 0.48f
                 drawCircle(
@@ -646,7 +609,6 @@ fun DarkKnight3DCanvas(
         val tier = stage.stageNumber
         val billow = (pulsePhase - 0.5f) * w * 0.032f
 
-        // 1. Studio Volumetric Spotlight Backdrop & Floor Reflection
         val auraRadius = (w * (0.48f + pulsePhase * 0.04f)).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
@@ -663,7 +625,6 @@ fun DarkKnight3DCanvas(
             blendMode = BlendMode.Screen
         )
 
-        // Studio Ground Reflection Glow
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(primary.copy(alpha = 0.34f), Color.Transparent),
@@ -674,7 +635,6 @@ fun DarkKnight3DCanvas(
             size = Size(w * 0.84f, h * 0.15f)
         )
 
-        // Stage 6 Celestial Ascended Halo Ring
         if (tier >= 6) {
             rotate(degrees = sheenCycle * 360f, pivot = Offset(cx, cy - h * 0.06f)) {
                 drawCircle(
@@ -688,8 +648,7 @@ fun DarkKnight3DCanvas(
             }
         }
 
-        // 2. Multi-Fold Billowing Dark Knight Cape (With 3D Fabric Creases)
-        val capeSpread = (if (tier >= 4) 0.47f else 0.39f)
+        val capeSpread = if (tier >= 4) 0.47f else 0.39f
         val capeOuter = Path().apply {
             moveTo(cx - w * 0.24f, cy - h * 0.17f)
             lineTo(cx + w * 0.24f, cy - h * 0.17f)
@@ -698,7 +657,6 @@ fun DarkKnight3DCanvas(
                 cx + w * capeSpread + billow, cy + h * 0.24f,
                 cx + w * (capeSpread - 0.01f) + billow, cy + h * 0.37f
             )
-            // Bat-wing scalloped hemline
             quadraticTo(cx + w * 0.28f, cy + h * 0.29f, cx + w * 0.18f, cy + h * 0.39f)
             quadraticTo(cx + w * 0.08f, cy + h * 0.31f, cx, cy + h * 0.36f)
             quadraticTo(cx - w * 0.08f, cy + h * 0.31f, cx - w * 0.18f, cy + h * 0.39f)
@@ -712,37 +670,16 @@ fun DarkKnight3DCanvas(
         }
         drawPath(
             path = capeOuter,
-            brush = Brush.verticalGradient(
-                colors = listOf(capeBase, Color(0xFF0A0F1A), Color(0xFF030509)),
-                startY = cy - h * 0.18f,
-                endY = cy + h * 0.40f
-            )
+            brush = Brush.verticalGradient(listOf(capeBase, Color(0xFF0A0F1A), Color(0xFF030509)), cy - h * 0.18f, cy + h * 0.40f)
         )
-        // Fabric vertical crease highlights
-        drawLine(
-            color = primary.copy(alpha = 0.25f),
-            start = Offset(cx - w * 0.23f, cy - h * 0.10f),
-            end = Offset(cx - w * 0.34f - billow * 0.6f, cy + h * 0.31f),
-            strokeWidth = 2.dp.toPx()
-        )
-        drawLine(
-            color = secondary.copy(alpha = 0.22f),
-            start = Offset(cx + w * 0.23f, cy - h * 0.10f),
-            end = Offset(cx + w * 0.34f + billow * 0.6f, cy + h * 0.31f),
-            strokeWidth = 2.dp.toPx()
-        )
-        // Fresnel Cape Rim Glow
+        drawLine(primary.copy(alpha = 0.25f), Offset(cx - w * 0.23f, cy - h * 0.10f), Offset(cx - w * 0.34f - billow * 0.6f, cy + h * 0.31f), 2.dp.toPx())
+        drawLine(secondary.copy(alpha = 0.22f), Offset(cx + w * 0.23f, cy - h * 0.10f), Offset(cx + w * 0.34f + billow * 0.6f, cy + h * 0.31f), 2.dp.toPx())
         drawPath(
             path = capeOuter,
-            brush = Brush.linearGradient(
-                colors = listOf(primary.copy(alpha = 0.78f), Color.Transparent, secondary.copy(alpha = 0.68f)),
-                start = Offset(0f, cy - h * 0.16f),
-                end = Offset(w, cy + h * 0.36f)
-            ),
+            brush = Brush.linearGradient(listOf(primary.copy(alpha = 0.78f), Color.Transparent, secondary.copy(alpha = 0.68f)), Offset(0f, cy - h * 0.16f), Offset(w, cy + h * 0.36f)),
             style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
         )
 
-        // Stage 3+ High Armored Mantle Collar
         if (tier >= 3) {
             val collar = Path().apply {
                 moveTo(cx - w * 0.25f, cy - h * 0.12f)
@@ -752,14 +689,10 @@ fun DarkKnight3DCanvas(
                 lineTo(cx + w * 0.25f, cy - h * 0.12f)
                 close()
             }
-            drawPath(
-                path = collar,
-                brush = Brush.verticalGradient(listOf(Color(0xFF28354D), Color(0xFF0A0F1A)))
-            )
+            drawPath(collar, brush = Brush.verticalGradient(listOf(Color(0xFF28354D), Color(0xFF0A0F1A))))
             drawPath(collar, color = primary.copy(alpha = 0.65f), style = Stroke(width = 1.3.dp.toPx()))
         }
 
-        // 3. Ribbed Carbon-Fiber Tactical Neck Gorget
         val neckW = w * 0.09f
         drawRoundRect(
             brush = Brush.horizontalGradient(listOf(Color(0xFF0E1524), Color(0xFF26334A), Color(0xFF0B101C))),
@@ -769,15 +702,9 @@ fun DarkKnight3DCanvas(
         )
         for (rib in 0..2) {
             val ry = cy - h * (0.205f - rib * 0.022f)
-            drawLine(
-                color = Color.White.copy(alpha = 0.18f),
-                start = Offset(cx - neckW * 0.8f, ry),
-                end = Offset(cx + neckW * 0.8f, ry),
-                strokeWidth = 1.dp.toPx()
-            )
+            drawLine(Color.White.copy(alpha = 0.18f), Offset(cx - neckW * 0.8f, ry), Offset(cx + neckW * 0.8f, ry), 1.dp.toPx())
         }
 
-        // 4. Sculpted Heroic Torso & Multi-Plate Ballistic Armor
         val shoulderHalf = w * (0.26f + tier * 0.010f)
         val waistHalf = w * 0.145f
         val torsoBase = Path().apply {
@@ -799,9 +726,7 @@ fun DarkKnight3DCanvas(
             )
         )
 
-        // Clipped Internal Armor Plate Bevels + Animated Metallic Specular Sweep
         clipPath(torsoBase) {
-            // Sculpted Upper Pectoral Slabs (Key-lit left, rim-lit right)
             val leftPec = Path().apply {
                 moveTo(cx - w * 0.014f, cy - h * 0.145f)
                 lineTo(cx - shoulderHalf * 0.78f, cy - h * 0.12f)
@@ -821,7 +746,6 @@ fun DarkKnight3DCanvas(
             drawPath(leftPec, color = Color.White.copy(alpha = 0.28f), style = Stroke(width = 1.dp.toPx()))
             drawPath(rightPec, color = primary.copy(alpha = 0.35f), style = Stroke(width = 1.dp.toPx()))
 
-            // Interlocking 6-Pack Tactical Ab Plates
             for (seg in 0..2) {
                 val topY = cy + h * (0.068f + seg * 0.052f)
                 val segW = waistHalf * (0.82f - seg * 0.09f)
@@ -840,7 +764,6 @@ fun DarkKnight3DCanvas(
                 )
             }
 
-            // Diagonal Metallic Specular Light Sweep
             if (animateStudioLight) {
                 val sweepX = cx - shoulderHalf * 1.6f + (shoulderHalf * 3.2f) * sheenCycle
                 drawLine(
@@ -863,7 +786,6 @@ fun DarkKnight3DCanvas(
             style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round)
         )
 
-        // 5. Layered Multi-Plate Shoulder Pauldrons (Stage 2+)
         if (tier >= 2) {
             val leftPauldron = Path().apply {
                 moveTo(cx - shoulderHalf * 1.15f, cy - h * 0.08f)
@@ -891,7 +813,6 @@ fun DarkKnight3DCanvas(
             drawPath(rightPauldron, color = primary.copy(alpha = 0.92f), style = Stroke(width = 1.3.dp.toPx()))
         }
 
-        // 6. Recessed Winged Sentinel Chest Crest + Upward Energy Bloom
         val crestCy = cy - h * 0.032f
         if (tier >= 3) {
             drawCircle(
@@ -932,16 +853,9 @@ fun DarkKnight3DCanvas(
             style = Stroke(width = 1.2.dp.toPx(), join = StrokeJoin.Round)
         )
 
-        // Detailed Tactical Utility Belt with Pouches & Illuminated Buckle
         val beltY = cy + h * 0.232f
         val beltCol = if (tier >= 2) AppColors.SolarGold else Color(0xFF64748B)
-        drawLine(
-            color = beltCol,
-            start = Offset(cx - waistHalf * 1.06f, beltY),
-            end = Offset(cx + waistHalf * 1.06f, beltY),
-            strokeWidth = 3.6.dp.toPx(),
-            cap = StrokeCap.Round
-        )
+        drawLine(beltCol, Offset(cx - waistHalf * 1.06f, beltY), Offset(cx + waistHalf * 1.06f, beltY), 3.6.dp.toPx(), StrokeCap.Round)
         listOf(-0.72f, -0.38f, 0.38f, 0.72f).forEach { factor ->
             drawRoundRect(
                 color = Color(0xFF1E293B),
@@ -964,7 +878,6 @@ fun DarkKnight3DCanvas(
             cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
         )
 
-        // 7. Sculpted 3D Dark Knight Cowl + Cheek Facets + Luminous Lens-Flare Eyes
         val headTop = cy - h * 0.41f
         val headBot = cy - h * 0.175f
         val cowlPath = Path().apply {
@@ -991,7 +904,6 @@ fun DarkKnight3DCanvas(
             )
         )
 
-        // Left Brow & Cheek Key-Light Facet
         val cowlKeyLight = Path().apply {
             moveTo(cx, headTop - h * 0.012f)
             lineTo(cx - w * 0.074f, headTop + h * 0.014f)
@@ -1002,7 +914,6 @@ fun DarkKnight3DCanvas(
         }
         drawPath(cowlKeyLight, color = Color.White.copy(alpha = 0.10f))
 
-        // Metallic Chin & Jaw Armor Guard
         val jawPlate = Path().apply {
             moveTo(cx - w * 0.068f, headBot - h * 0.044f)
             lineTo(cx + w * 0.068f, headBot - h * 0.044f)
@@ -1011,11 +922,7 @@ fun DarkKnight3DCanvas(
             lineTo(cx - w * 0.046f, headBot + h * 0.012f)
             close()
         }
-        drawPath(
-            path = jawPlate,
-            brush = Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF141C2B)), headBot - h * 0.045f, headBot + h * 0.025f)
-        )
-        // Subtle upward chest-core bounce light on chin
+        drawPath(jawPlate, brush = Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF141C2B)), headBot - h * 0.045f, headBot + h * 0.025f))
         if (tier >= 3) {
             drawPath(jawPlate, color = primary.copy(alpha = 0.20f))
         }
@@ -1025,7 +932,6 @@ fun DarkKnight3DCanvas(
             style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round)
         )
 
-        // Piercing Illuminated Visor Eyes + Additive Studio Bloom & Micro Lens Flare
         val eyeY = (headTop + headBot) * 0.50f
         val eyeGlowColor = if (tier >= 2) primary else AppColors.CyberCyan
         drawCircle(
@@ -1043,7 +949,6 @@ fun DarkKnight3DCanvas(
         drawLine(Color.White, Offset(cx - w * 0.088f, eyeY - h * 0.012f), Offset(cx - w * 0.024f, eyeY + h * 0.008f), 3.0.dp.toPx(), StrokeCap.Round)
         drawLine(Color.White, Offset(cx + w * 0.088f, eyeY - h * 0.012f), Offset(cx + w * 0.024f, eyeY + h * 0.008f), 3.0.dp.toPx(), StrokeCap.Round)
 
-        // 8. Armored Forearm Gauntlets, Plasma Blades & Rising Micro-Embers (Stage 4+)
         if (tier >= 4) {
             val leftG = Offset(cx - shoulderHalf * 1.04f, cy + h * 0.14f)
             val rightG = Offset(cx + shoulderHalf * 1.04f, cy + h * 0.14f)
@@ -1066,7 +971,6 @@ fun DarkKnight3DCanvas(
             }
         }
 
-        // Rising Ambient Studio Embers (When animated)
         if (animateStudioLight) {
             for (i in 0..4) {
                 val phase = (sheenCycle + i * 0.2f) % 1f
@@ -1085,455 +989,114 @@ fun DarkKnight3DCanvas(
 }
 
 // ============================================================================
-// 3. AAA STUDIO-GRADE 3D ARENA BOSS CANVAS (5 Unique Bosses + Combat FX)
+// 3. STUDIO 3D EXECUTION IGNITION REACTOR ORB (For 2-Minute Action Engine)
 // ============================================================================
 @Composable
-fun ShadowBoss3DCanvas(
-    archetype: BossArchetype,
-    bossLevel: Int,
-    strikeSignal: Int,
-    wasCrit: Boolean,
+fun ExecutionIgnitionOrbCanvas(
+    progress: Float,
+    accentColor: Color,
+    isRunning: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val primary = Color(archetype.primaryHex)
-    val secondary = Color(archetype.secondaryHex)
-
-    // Event-driven combat impact physics (Recoil, Squash, White Flash, Shockwave, Plasma Slash)
-    val recoilX = remember { Animatable(0f) }
-    val impactSquash = remember { Animatable(1f) }
-    val slashProgress = remember { Animatable(1f) }
-    val hitFlash = remember { Animatable(0f) }
-
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            recoilX.snapTo(if (wasCrit) 24f else 14f)
-            recoilX.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessHigh)
-            )
-        }
-    }
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            impactSquash.snapTo(if (wasCrit) 0.88f else 0.93f)
-            impactSquash.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-            )
-        }
-    }
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            slashProgress.snapTo(0f)
-            slashProgress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-        }
-    }
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            hitFlash.snapTo(1f)
-            hitFlash.animateTo(0f, tween(320, easing = LinearOutSlowInEasing))
-        }
-    }
-
-    val infinite = rememberInfiniteTransition(label = "raidBossIdle")
-    val bossFloatY by infinite.animateFloat(
-        initialValue = -5.5f,
-        targetValue = 5.5f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bossFloatY"
-    )
-    val runeSpin by infinite.animateFloat(
+    val infinite = rememberInfiniteTransition(label = "ignitionOrb")
+    val spin by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "runeSpin"
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isRunning) 4200 else 11000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "gyroSpin"
     )
-    val emberFlow by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
-        label = "bossEmber"
+    val pulse by infinite.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isRunning) 1100 else 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "corePulse"
     )
 
-    Canvas(
-        modifier = modifier.graphicsLayer {
-            translationX = recoilX.value
-            translationY = bossFloatY
-            scaleX = impactSquash.value
-            scaleY = 2f - impactSquash.value
-        }
-    ) {
+    Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val cx = w * 0.50f
-        val cy = h * 0.50f
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val baseR = size.minDimension * 0.43f
 
-        // 1. Volumetric Arena Pedestal & Perspective Arcane Floor Ring
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.45f), secondary.copy(alpha = 0.14f), Color.Transparent),
-                center = Offset(cx, h * 0.90f),
-                radius = (w * 0.46f).coerceAtLeast(1f)
-            ),
-            topLeft = Offset(cx - w * 0.46f, h * 0.81f),
-            size = Size(w * 0.92f, h * 0.17f),
-            blendMode = BlendMode.Screen
-        )
-        drawOval(
-            color = primary.copy(alpha = 0.50f),
-            topLeft = Offset(cx - w * 0.36f, h * 0.845f),
-            size = Size(w * 0.72f, h * 0.10f),
-            style = Stroke(width = 1.4.dp.toPx())
-        )
-
-        // 2. Rotating Arcane Sigil Halo Behind Boss
+        // 1. Volumetric Plasma Glow
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.42f + hitFlash.value * 0.35f), secondary.copy(alpha = 0.15f), Color.Transparent),
+                colors = listOf(
+                    accentColor.copy(alpha = 0.45f),
+                    AppColors.ElectricViolet.copy(alpha = 0.16f),
+                    Color.Transparent
+                ),
                 center = Offset(cx, cy),
-                radius = (w * 0.48f).coerceAtLeast(1f)
+                radius = (baseR * 1.15f * pulse).coerceAtLeast(1f)
             ),
-            radius = w * 0.48f,
+            radius = baseR * 1.15f * pulse,
             center = Offset(cx, cy),
             blendMode = BlendMode.Screen
         )
-        rotate(degrees = runeSpin, pivot = Offset(cx, cy)) {
-            drawCircle(
-                brush = Brush.sweepGradient(listOf(primary, Color.Transparent, secondary, Color.Transparent, primary)),
-                radius = w * 0.41f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.2.dp.toPx())
+
+        // 2. Twin Counter-Rotating 3D Gyroscopic Rings
+        rotate(degrees = spin, pivot = Offset(cx, cy)) {
+            drawOval(
+                brush = Brush.sweepGradient(listOf(accentColor, Color.Transparent, AppColors.MintGlow, Color.Transparent, accentColor)),
+                topLeft = Offset(cx - baseR * 0.96f, cy - baseR * 0.36f),
+                size = Size(baseR * 1.92f, baseR * 0.72f),
+                style = Stroke(width = 2.dp.toPx())
             )
-            // 4 orbiting energy diamond nodes
-            for (k in 0..3) {
-                val a = k * (PI / 2.0)
-                val nx = cx + (cos(a) * w * 0.41f).toFloat()
-                val ny = cy + (sin(a) * w * 0.41f).toFloat()
-                drawCircle(secondary, 3.dp.toPx(), Offset(nx, ny), blendMode = BlendMode.Screen)
-            }
         }
-
-        // 3. Unique Sculpted Archetype Silhouette & Wings
-        drawArchetypeBackGear(archetype, cx, cy, w, h, primary, secondary, runeSpin)
-
-        // 4. Sculpted 3D Armored Boss Chassis (Shared High-Detail Base with Unique Crown/Face)
-        val chassis = Path().apply {
-            moveTo(cx, cy - h * 0.33f)
-            lineTo(cx + w * 0.25f, cy - h * 0.16f)
-            lineTo(cx + w * 0.22f, cy + h * 0.16f)
-            lineTo(cx, cy + h * 0.35f)
-            lineTo(cx - w * 0.22f, cy + h * 0.16f)
-            lineTo(cx - w * 0.25f, cy - h * 0.16f)
-            close()
-        }
-        drawPath(
-            path = chassis,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF392D4E), Color(0xFF171124), Color(0xFF06040B)),
-                start = Offset(cx - w * 0.25f, cy - h * 0.33f),
-                end = Offset(cx + w * 0.25f, cy + h * 0.35f)
+        rotate(degrees = -spin * 0.75f + 60f, pivot = Offset(cx, cy)) {
+            drawOval(
+                brush = Brush.sweepGradient(listOf(AppColors.SolarGold, Color.Transparent, accentColor, Color.Transparent, AppColors.SolarGold)),
+                topLeft = Offset(cx - baseR * 0.92f, cy - baseR * 0.34f),
+                size = Size(baseR * 1.84f, baseR * 0.68f),
+                style = Stroke(width = 1.6.dp.toPx())
             )
-        )
-
-        // Beveled Inner Shoulder & Chest Plates + Energy Fissures
-        clipPath(chassis) {
-            // Left key-lit bevel plate
-            val leftPlate = Path().apply {
-                moveTo(cx - w * 0.015f, cy - h * 0.22f)
-                lineTo(cx - w * 0.24f, cy - h * 0.13f)
-                lineTo(cx - w * 0.20f, cy + h * 0.08f)
-                lineTo(cx - w * 0.015f, cy + h * 0.04f)
-                close()
-            }
-            val rightPlate = Path().apply {
-                moveTo(cx + w * 0.015f, cy - h * 0.22f)
-                lineTo(cx + w * 0.24f, cy - h * 0.13f)
-                lineTo(cx + w * 0.20f, cy + h * 0.08f)
-                lineTo(cx + w * 0.015f, cy + h * 0.04f)
-                close()
-            }
-            drawPath(leftPlate, brush = Brush.linearGradient(listOf(Color(0xFF53436E), Color(0xFF1F1730))))
-            drawPath(rightPlate, brush = Brush.linearGradient(listOf(Color(0xFF2F2442), Color(0xFF0E0A17))))
-
-            // Glowing magma/plasma fissures radiating from the core
-            drawLine(primary.copy(alpha = 0.7f), Offset(cx, cy + h * 0.09f), Offset(cx - w * 0.19f, cy - h * 0.04f), 2.dp.toPx(), StrokeCap.Round)
-            drawLine(primary.copy(alpha = 0.7f), Offset(cx, cy + h * 0.09f), Offset(cx + w * 0.19f, cy - h * 0.04f), 2.dp.toPx(), StrokeCap.Round)
-            drawLine(secondary.copy(alpha = 0.65f), Offset(cx, cy + h * 0.09f), Offset(cx - w * 0.14f, cy + h * 0.22f), 1.8.dp.toPx(), StrokeCap.Round)
-            drawLine(secondary.copy(alpha = 0.65f), Offset(cx, cy + h * 0.09f), Offset(cx + w * 0.14f, cy + h * 0.22f), 1.8.dp.toPx(), StrokeCap.Round)
         }
 
-        drawPath(
-            path = chassis,
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.5f), primary, secondary)),
-            style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        // 5. Archetype-Specific Horns / Crown / Visor Eyes
-        drawArchetypeCrownAndEyes(archetype, bossLevel, cx, cy, w, h, primary, secondary, hitFlash.value)
-
-        // 6. Radiant Multi-Layer Boss Core Reactor
-        val coreCenter = Offset(cx, cy + h * 0.09f)
+        // 3. Outer Progress Track & Luminous Arc
+        val strokeW = 7.dp.toPx()
         drawCircle(
-            brush = Brush.radialGradient(listOf(Color.White, secondary, primary, Color.Transparent), coreCenter, (w * 0.15f).coerceAtLeast(1f)),
-            radius = w * 0.15f,
-            center = coreCenter,
+            color = AppColors.BgCardElevated,
+            radius = baseR * 0.86f,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+        drawArc(
+            brush = Brush.sweepGradient(listOf(AppColors.MintGlow, accentColor, AppColors.SolarGold, AppColors.MintGlow)),
+            startAngle = -90f,
+            sweepAngle = 360f * progress.coerceIn(0f, 1f),
+            useCenter = false,
+            topLeft = Offset(cx - baseR * 0.86f, cy - baseR * 0.86f),
+            size = Size(baseR * 1.72f, baseR * 1.72f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+        )
+
+        // 4. Inner Glass Core Sphere
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.25f), accentColor.copy(alpha = 0.28f), Color(0xFF0A101D)),
+                center = Offset(cx - baseR * 0.16f, cy - baseR * 0.18f),
+                radius = (baseR * 0.68f).coerceAtLeast(1f)
+            ),
+            radius = baseR * 0.68f,
+            center = Offset(cx, cy)
+        )
+
+        // Orbiting Energy Spark along Progress Tip
+        val tipAngle = (-90.0 + 360.0 * progress.coerceIn(0f, 1f)) * (PI / 180.0)
+        val tipX = cx + (cos(tipAngle) * baseR * 0.86f).toFloat()
+        val tipY = cy + (sin(tipAngle) * baseR * 0.86f).toFloat()
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color.White, accentColor, Color.Transparent), Offset(tipX, tipY), 12.dp.toPx()),
+            radius = 12.dp.toPx(),
+            center = Offset(tipX, tipY),
             blendMode = BlendMode.Screen
         )
-        val coreDiamond = Path().apply {
-            moveTo(cx, cy - h * 0.02f)
-            lineTo(cx + w * 0.095f, cy + h * 0.09f)
-            lineTo(cx, cy + h * 0.205f)
-            lineTo(cx - w * 0.095f, cy + h * 0.09f)
-            close()
-        }
-        drawPath(
-            path = coreDiamond,
-            brush = Brush.radialGradient(listOf(Color.White, secondary, primary), coreCenter, (w * 0.12f).coerceAtLeast(1f))
-        )
-        drawPath(coreDiamond, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 1.4.dp.toPx()))
-
-        // 7. Rising Ambient Arena Embers
-        for (i in 0..5) {
-            val ph = (emberFlow + i * 0.17f) % 1f
-            val ex = cx + cos(i * 1.9 + ph * 4.0).toFloat() * w * 0.36f
-            val ey = h * 0.86f - h * 0.72f * ph
-            val ea = sin(ph * PI).toFloat().coerceIn(0f, 1f) * 0.8f
-            drawCircle(
-                color = (if (i % 2 == 0) secondary else primary).copy(alpha = ea),
-                radius = (2.4f + (i % 2)).dp.toPx(),
-                center = Offset(ex, ey),
-                blendMode = BlendMode.Screen
-            )
-        }
-
-        // 8. White-Hot Hit Impact Flash + Shockwave Ripple + Curved Plasma Slash Beam
-        if (hitFlash.value > 0.02f) {
-            drawPath(chassis, color = Color.White.copy(alpha = hitFlash.value * 0.65f))
-        }
-
-        val s = slashProgress.value
-        if (s < 0.98f) {
-            val slashCol = if (wasCrit) AppColors.SolarGold else AppColors.CyberCyan
-            val fade = (1f - s).coerceIn(0f, 1f)
-
-            // Expanding Shockwave Ring
-            drawCircle(
-                color = slashCol.copy(alpha = fade * 0.75f),
-                radius = w * 0.50f * s,
-                center = Offset(cx, cy),
-                style = Stroke(width = (if (wasCrit) 5.5f else 3.5f).dp.toPx() * fade),
-                blendMode = BlendMode.Screen
-            )
-
-            // Curved Studio Sword-Slash Arc
-            val startX = w * 0.10f
-            val startY = h * 0.82f
-            val endX = startX + w * 0.80f * s
-            val endY = startY - h * 0.68f * s
-            val ctrlX = cx - w * 0.08f
-            val ctrlY = cy - h * 0.12f
-
-            val slashArc = Path().apply {
-                moveTo(startX, startY)
-                quadraticTo(ctrlX, ctrlY, endX, endY)
-            }
-            drawPath(
-                path = slashArc,
-                color = slashCol.copy(alpha = fade * 0.78f),
-                style = Stroke(width = (if (wasCrit) 18f else 11f).dp.toPx() * fade, cap = StrokeCap.Round),
-                blendMode = BlendMode.Screen
-            )
-            drawPath(
-                path = slashArc,
-                color = Color.White.copy(alpha = fade),
-                style = Stroke(width = (if (wasCrit) 6f else 3.5f).dp.toPx() * fade, cap = StrokeCap.Round)
-            )
-
-            // Flying Impact Sparks from Boss Center
-            for (sp in 0..7) {
-                val ang = sp * (PI / 4.0) + 0.35
-                val dist = w * 0.44f * s
-                val sx = cx + (cos(ang) * dist).toFloat()
-                val sy = cy + (sin(ang) * dist).toFloat()
-                drawCircle(
-                    color = (if (sp % 2 == 0) Color.White else slashCol).copy(alpha = fade),
-                    radius = (3.5f * fade + 1f).dp.toPx(),
-                    center = Offset(sx, sy),
-                    blendMode = BlendMode.Screen
-                )
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawArchetypeBackGear(
-    archetype: BossArchetype,
-    cx: Float,
-    cy: Float,
-    w: Float,
-    h: Float,
-    primary: Color,
-    secondary: Color,
-    spin: Float
-) {
-    when (archetype) {
-        BossArchetype.PROCRASTINATION_TITAN -> {
-            // Massive jagged obsidian shoulder monoliths
-            val leftMono = Path().apply {
-                moveTo(cx - w * 0.18f, cy - h * 0.14f)
-                lineTo(cx - w * 0.44f, cy - h * 0.28f)
-                lineTo(cx - w * 0.40f, cy + h * 0.06f)
-                lineTo(cx - w * 0.19f, cy + h * 0.04f)
-                close()
-            }
-            val rightMono = Path().apply {
-                moveTo(cx + w * 0.18f, cy - h * 0.14f)
-                lineTo(cx + w * 0.44f, cy - h * 0.28f)
-                lineTo(cx + w * 0.40f, cy + h * 0.06f)
-                lineTo(cx + w * 0.19f, cy + h * 0.04f)
-                close()
-            }
-            drawPath(leftMono, brush = Brush.linearGradient(listOf(Color(0xFF2D1924), primary.copy(alpha = 0.7f))))
-            drawPath(rightMono, brush = Brush.linearGradient(listOf(Color(0xFF2D1924), primary.copy(alpha = 0.7f))))
-            drawPath(leftMono, color = secondary.copy(alpha = 0.75f), style = Stroke(1.5.dp.toPx()))
-            drawPath(rightMono, color = secondary.copy(alpha = 0.75f), style = Stroke(1.5.dp.toPx()))
-        }
-
-        BossArchetype.DISTRACTION_HYDRA -> {
-            // Twin flanking cyber-serpent phantom heads
-            val leftSerpent = Path().apply {
-                moveTo(cx - w * 0.18f, cy + h * 0.05f)
-                cubicTo(cx - w * 0.36f, cy - h * 0.02f, cx - w * 0.46f, cy - h * 0.22f, cx - w * 0.34f, cy - h * 0.34f)
-                lineTo(cx - w * 0.26f, cy - h * 0.22f)
-                cubicTo(cx - w * 0.34f, cy - h * 0.12f, cx - w * 0.28f, cy + h * 0.02f, cx - w * 0.16f, cy + h * 0.12f)
-                close()
-            }
-            val rightSerpent = Path().apply {
-                moveTo(cx + w * 0.18f, cy + h * 0.05f)
-                cubicTo(cx + w * 0.36f, cy - h * 0.02f, cx + w * 0.46f, cy - h * 0.22f, cx + w * 0.34f, cy - h * 0.34f)
-                lineTo(cx + w * 0.26f, cy - h * 0.22f)
-                cubicTo(cx + w * 0.34f, cy - h * 0.12f, cx + w * 0.28f, cy + h * 0.02f, cx + w * 0.16f, cy + h * 0.12f)
-                close()
-            }
-            drawPath(leftSerpent, brush = Brush.verticalGradient(listOf(secondary, primary)))
-            drawPath(rightSerpent, brush = Brush.verticalGradient(listOf(secondary, primary)))
-            drawCircle(Color.White, 3.dp.toPx(), Offset(cx - w * 0.33f, cy - h * 0.28f))
-            drawCircle(Color.White, 3.dp.toPx(), Offset(cx + w * 0.33f, cy - h * 0.28f))
-        }
-
-        BossArchetype.INERTIA_PHANTOM -> {
-            // Ethereal tattered spectral shroud wings + fractured chains
-            val shroud = Path().apply {
-                moveTo(cx - w * 0.20f, cy - h * 0.24f)
-                lineTo(cx - w * 0.45f, cy + h * 0.14f)
-                lineTo(cx - w * 0.26f, cy + h * 0.28f)
-                lineTo(cx, cy + h * 0.18f)
-                lineTo(cx + w * 0.26f, cy + h * 0.28f)
-                lineTo(cx + w * 0.45f, cy + h * 0.14f)
-                lineTo(cx + w * 0.20f, cy - h * 0.24f)
-                close()
-            }
-            drawPath(shroud, brush = Brush.verticalGradient(listOf(primary.copy(alpha = 0.42f), Color(0xFF0A1128))))
-            drawPath(shroud, color = primary.copy(alpha = 0.72f), style = Stroke(1.4.dp.toPx()))
-        }
-
-        BossArchetype.CHAOS_SOVEREIGN -> {
-            // Blazing swept molten blade wings
-            for (side in listOf(-1f, 1f)) {
-                val wing = Path().apply {
-                    moveTo(cx + side * w * 0.18f, cy - h * 0.10f)
-                    lineTo(cx + side * w * 0.47f, cy - h * 0.34f)
-                    lineTo(cx + side * w * 0.36f, cy - h * 0.04f)
-                    lineTo(cx + side * w * 0.44f, cy + h * 0.14f)
-                    lineTo(cx + side * w * 0.18f, cy + h * 0.08f)
-                    close()
-                }
-                drawPath(wing, brush = Brush.linearGradient(listOf(secondary, primary, Color(0xFF2B0B08))))
-                drawPath(wing, color = AppColors.SolarGold.copy(alpha = 0.8f), style = Stroke(1.4.dp.toPx()))
-            }
-        }
-
-        BossArchetype.ENTROPY_OVERLORD -> {
-            // Interlocking tilted celestial astrolabe rings + crystalline wings
-            rotate(degrees = -spin * 0.6f + 28f, pivot = Offset(cx, cy)) {
-                drawOval(
-                    brush = Brush.sweepGradient(listOf(AppColors.SolarGold, primary, Color.Transparent, AppColors.SolarGold)),
-                    topLeft = Offset(cx - w * 0.44f, cy - h * 0.17f),
-                    size = Size(w * 0.88f, h * 0.34f),
-                    style = Stroke(width = 2.4.dp.toPx())
-                )
-            }
-            rotate(degrees = spin * 0.6f - 28f, pivot = Offset(cx, cy)) {
-                drawOval(
-                    brush = Brush.sweepGradient(listOf(primary, AppColors.SolarGold, Color.Transparent, primary)),
-                    topLeft = Offset(cx - w * 0.44f, cy - h * 0.17f),
-                    size = Size(w * 0.88f, h * 0.34f),
-                    style = Stroke(width = 2.0.dp.toPx())
-                )
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawArchetypeCrownAndEyes(
-    archetype: BossArchetype,
-    bossLevel: Int,
-    cx: Float,
-    cy: Float,
-    w: Float,
-    h: Float,
-    primary: Color,
-    secondary: Color,
-    hitFlash: Float
-) {
-    // Sweeping Curved Horns
-    val leftHorn = Path().apply {
-        moveTo(cx - w * 0.10f, cy - h * 0.25f)
-        quadraticTo(cx - w * 0.26f, cy - h * 0.32f, cx - w * 0.22f, cy - h * 0.44f)
-        quadraticTo(cx - w * 0.13f, cy - h * 0.35f, cx - w * 0.05f, cy - h * 0.31f)
-        close()
-    }
-    val rightHorn = Path().apply {
-        moveTo(cx + w * 0.10f, cy - h * 0.25f)
-        quadraticTo(cx + w * 0.26f, cy - h * 0.32f, cx + w * 0.22f, cy - h * 0.44f)
-        quadraticTo(cx + w * 0.13f, cy - h * 0.35f, cx + w * 0.05f, cy - h * 0.31f)
-        close()
-    }
-    drawPath(leftHorn, brush = Brush.verticalGradient(listOf(secondary, primary)))
-    drawPath(rightHorn, brush = Brush.verticalGradient(listOf(secondary, primary)))
-
-    if (bossLevel >= 2 || archetype == BossArchetype.CHAOS_SOVEREIGN || archetype == BossArchetype.ENTROPY_OVERLORD) {
-        val centerCrown = Path().apply {
-            moveTo(cx - w * 0.045f, cy - h * 0.31f)
-            lineTo(cx, cy - h * 0.46f)
-            lineTo(cx + w * 0.045f, cy - h * 0.31f)
-            close()
-        }
-        drawPath(centerCrown, brush = Brush.verticalGradient(listOf(Color.White, AppColors.SolarGold)))
-    }
-
-    // Fierce Glowing Eyes + Additive Eye Bloom
-    val eyeY = cy - h * 0.15f
-    val eyeColor = if (hitFlash > 0.25f) Color.White else secondary
-
-    drawCircle(
-        brush = Brush.radialGradient(listOf(eyeColor.copy(alpha = 0.72f), Color.Transparent), Offset(cx - w * 0.075f, eyeY), (w * 0.075f).coerceAtLeast(1f)),
-        radius = w * 0.075f,
-        center = Offset(cx - w * 0.075f, eyeY),
-        blendMode = BlendMode.Screen
-    )
-    drawCircle(
-        brush = Brush.radialGradient(listOf(eyeColor.copy(alpha = 0.72f), Color.Transparent), Offset(cx + w * 0.075f, eyeY), (w * 0.075f).coerceAtLeast(1f)),
-        radius = w * 0.075f,
-        center = Offset(cx + w * 0.075f, eyeY),
-        blendMode = BlendMode.Screen
-    )
-
-    drawLine(Color.White, Offset(cx - w * 0.125f, eyeY - h * 0.022f), Offset(cx - w * 0.028f, eyeY + h * 0.014f), 3.6.dp.toPx(), StrokeCap.Round)
-    drawLine(Color.White, Offset(cx + w * 0.125f, eyeY - h * 0.022f), Offset(cx + w * 0.028f, eyeY + h * 0.014f), 3.6.dp.toPx(), StrokeCap.Round)
-
-    if (archetype == BossArchetype.DISTRACTION_HYDRA || archetype == BossArchetype.ENTROPY_OVERLORD) {
-        // Third Mystic Forehead Eye
-        drawCircle(Color.White, 3.2.dp.toPx(), Offset(cx, eyeY - h * 0.055f))
     }
 }
