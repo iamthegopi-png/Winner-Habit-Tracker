@@ -46,7 +46,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ============================================================================
-// 1. LOW-BATTERY SOUND, AMBIENT SOUNDSCAPE & BOSS ARENA SFX ENGINE
+// 1. LOW-BATTERY SOUND, AMBIENT SOUNDSCAPE & EXECUTION SFX ENGINE
 // ============================================================================
 object CelebrationSoundEngine {
 
@@ -251,48 +251,45 @@ object CelebrationSoundEngine {
         playSynthesizedSequence(notes = chord, durationSeconds = 1.35)
     }
 
-    fun playBossStrikeSound(
-        context: Context,
-        isCritical: Boolean,
-        isBossDefeated: Boolean
-    ) {
-        triggerHaptics(context, isStrong = isCritical || isBossDefeated)
-        val notes = when {
-            isBossDefeated -> listOf(
-                Triple(196.00, 0.00, 0.28),
-                Triple(392.00, 0.06, 0.32),
-                Triple(587.33, 0.14, 0.38),
-                Triple(783.99, 0.22, 0.48),
-                Triple(1174.66, 0.30, 0.72)
-            )
-            isCritical -> listOf(
-                Triple(220.00, 0.00, 0.20),
-                Triple(659.25, 0.04, 0.26),
-                Triple(987.77, 0.09, 0.38)
-            )
-            else -> listOf(
-                Triple(185.00, 0.00, 0.18),
-                Triple(370.00, 0.04, 0.22)
-            )
-        }
-        val duration = when {
-            isBossDefeated -> 1.15
-            isCritical -> 0.55
-            else -> 0.35
-        }
-        playSynthesizedSequence(notes = notes, durationSeconds = duration)
+    fun playIgnitionStartSound(context: Context) {
+        triggerHaptics(context, isStrong = false)
+        val notes = listOf(
+            Triple(392.00, 0.00, 0.20),
+            Triple(523.25, 0.06, 0.26),
+            Triple(783.99, 0.13, 0.36)
+        )
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.55)
     }
 
-    fun playLootChestSound(context: Context) {
+    fun playIgnitionCompleteSound(context: Context) {
         triggerHaptics(context, isStrong = true)
-        val sparkleChord = listOf(
-            Triple(659.25, 0.00, 0.32),
-            Triple(830.61, 0.07, 0.34),
-            Triple(987.77, 0.14, 0.40),
-            Triple(1318.51, 0.21, 0.65),
-            Triple(1567.98, 0.28, 0.75)
+        val notes = listOf(
+            Triple(523.25, 0.00, 0.28),
+            Triple(659.25, 0.07, 0.32),
+            Triple(783.99, 0.14, 0.38),
+            Triple(1046.50, 0.22, 0.65)
         )
-        playSynthesizedSequence(notes = sparkleChord, durationSeconds = 1.15)
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.95)
+    }
+
+    fun playMiniWinSound(context: Context) {
+        triggerHaptics(context, isStrong = false)
+        val notes = listOf(
+            Triple(587.33, 0.00, 0.24),
+            Triple(880.00, 0.08, 0.40)
+        )
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.52)
+    }
+
+    fun playStreakRescueSound(context: Context) {
+        triggerHaptics(context, isStrong = true)
+        val notes = listOf(
+            Triple(440.00, 0.00, 0.25),
+            Triple(554.37, 0.08, 0.30),
+            Triple(659.25, 0.16, 0.36),
+            Triple(880.00, 0.24, 0.62)
+        )
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.92)
     }
 
     private fun playSynthesizedSequence(
@@ -385,10 +382,10 @@ object CelebrationSoundEngine {
 object ReminderScheduler {
 
     private val motivationalQuotes = listOf(
-        "Charge an Arena Strike—finish today's habits before nightfall.",
-        "Every completed rep strengthens your armor. No shortcuts, pure focus.",
-        "Your goals depend on today's work block. Start with 2 focused minutes.",
-        "Keep your Brain Mood glowing emerald—execute your next win now."
+        "Don't aim for perfection—start a 2-Minute Ignition right now.",
+        "Low energy? Do the 2-Minute Mini-Win version to keep your streak unbroken.",
+        "Finish your Top 3 Non-Negotiables first. Everything else is a bonus.",
+        "Action creates motivation. Open the app and knock out the first 120 seconds."
     )
 
     fun scheduleReminder(
@@ -592,7 +589,7 @@ class MotivationReminderReceiver : BroadcastReceiver() {
 
                 val id = intent.getStringExtra("EXTRA_ID") ?: UUID.randomUUID().toString()
                 val title = intent.getStringExtra("EXTRA_TITLE") ?: "Time to Execute!"
-                val quote = intent.getStringExtra("EXTRA_QUOTE") ?: "Honor your discipline today."
+                val quote = intent.getStringExtra("EXTRA_QUOTE") ?: "Start with just 2 minutes right now."
                 val timeStr = intent.getStringExtra("EXTRA_TIME") ?: ""
                 val customSoundUri = intent.getStringExtra("EXTRA_SOUND_URI") ?: ""
                 val isHabit = intent.getBooleanExtra("EXTRA_IS_HABIT", true)
@@ -604,7 +601,7 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                     isReminder = true
                 )
 
-                val channelId = "alpha_studio_alerts_v8"
+                val channelId = "alpha_studio_alerts_v9"
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val channel = NotificationChannel(
@@ -635,7 +632,7 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                     .setContentText(quote)
                     .setStyle(
                         NotificationCompat.BigTextStyle()
-                            .bigText("$quote\nTap to earn Arena Strike Charges & boost your Brain Mood!")
+                            .bigText("$quote\nTap to launch a 2-Minute Ignition or log a Mini-Win!")
                     )
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -693,14 +690,18 @@ class BootAndAlarmRescheduleReceiver : BroadcastReceiver() {
 }
 
 // ============================================================================
-// 3. HARDENED ATOMIC FILE DATA CENTER & GOOGLE DRIVE BACKUP ENGINE
+// 3. HARDENED ATOMIC FILE DATA CENTER (v9.0 + Seamless v8/v7 Auto-Migration)
 // ============================================================================
 class StudioStorageManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("aura_studio_vault_v2", Context.MODE_PRIVATE)
-    private val primaryVaultFile = File(context.filesDir, "alpha_studio_vault_v8.json")
-    private val backupVaultFile = File(context.filesDir, "alpha_studio_vault_v8.bak")
-    private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v8.tmp")
+    private val primaryVaultFile = File(context.filesDir, "alpha_studio_vault_v9.json")
+    private val backupVaultFile = File(context.filesDir, "alpha_studio_vault_v9.bak")
+    private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v9.tmp")
+
+    // Legacy files for seamless one-time migration
+    private val legacyV8VaultFile = File(context.filesDir, "alpha_studio_vault_v8.json")
+    private val legacyV8BackupFile = File(context.filesDir, "alpha_studio_vault_v8.bak")
 
     companion object {
         private val fileIoLock = Any()
@@ -710,8 +711,13 @@ class StudioStorageManager(private val context: Context) {
         xp: Int,
         streakShields: Int,
         claimedQuests: Set<String> = emptySet(),
-        bossArena: BossArenaState = BossArenaState(),
         unlockedTrophyIds: Set<String> = emptySet(),
+        topThreeDate: String = LocalDate.now().toString(),
+        topThreeKeys: List<String> = emptyList(),
+        ignitionCompletionsTotal: Int = 0,
+        perfectTopThreeDays: Int = 0,
+        frictionLogs: List<FrictionLog> = emptyList(),
+        ifThenRules: List<IfThenRule> = emptyList(),
         googleEmail: String?,
         autoBackup: Boolean,
         readingTheme: SanctuaryReadingTheme = SanctuaryReadingTheme.WARM_SEPIA,
@@ -727,8 +733,13 @@ class StudioStorageManager(private val context: Context) {
             xp = xp,
             streakShields = streakShields,
             claimedQuests = claimedQuests,
-            bossArena = bossArena,
             unlockedTrophyIds = unlockedTrophyIds,
+            topThreeDate = topThreeDate,
+            topThreeKeys = topThreeKeys,
+            ignitionCompletionsTotal = ignitionCompletionsTotal,
+            perfectTopThreeDays = perfectTopThreeDays,
+            frictionLogs = frictionLogs,
+            ifThenRules = ifThenRules,
             habits = habits,
             todos = todos,
             goals = goals,
@@ -758,12 +769,6 @@ class StudioStorageManager(private val context: Context) {
         return compactJson
     }
 
-    /**
-     * Crash-safe atomic write:
-     * 1. Write & fsync to .tmp file
-     * 2. Roll previous healthy vault to .bak
-     * 3. Atomically replace primary .json with .tmp
-     */
     private fun writeJsonAtomically(jsonContent: String) {
         synchronized(fileIoLock) {
             try {
@@ -797,7 +802,6 @@ class StudioStorageManager(private val context: Context) {
                     )
                 }
             } catch (_: Exception) {
-                // Emergency fallback to SharedPreferences if internal file storage is restricted
                 prefs.edit().putString("master_state_json", jsonContent).apply()
             }
         }
@@ -805,7 +809,7 @@ class StudioStorageManager(private val context: Context) {
 
     /**
      * Self-healing read pipeline:
-     * Primary Atomic Vault -> Rolling .bak Recovery -> Legacy v7 SharedPreferences Migration.
+     * v9 Primary -> v9 .bak -> v8 Primary -> v8 .bak -> v7 SharedPreferences.
      */
     fun getSavedJson(): String? {
         synchronized(fileIoLock) {
@@ -814,6 +818,16 @@ class StudioStorageManager(private val context: Context) {
             readValidatedFile(backupVaultFile)?.let { recovered ->
                 writeJsonAtomically(recovered)
                 return recovered
+            }
+
+            readValidatedFile(legacyV8VaultFile)?.let { migratedV8 ->
+                writeJsonAtomically(migratedV8)
+                return migratedV8
+            }
+
+            readValidatedFile(legacyV8BackupFile)?.let { migratedV8Bak ->
+                writeJsonAtomically(migratedV8Bak)
+                return migratedV8Bak
             }
 
             val legacyJson = prefs.getString("master_state_json", null)
@@ -833,7 +847,7 @@ class StudioStorageManager(private val context: Context) {
         if (!file.exists() || file.length() <= 2L) return null
         return try {
             val content = file.readText(Charsets.UTF_8)
-            JSONObject(content) // Integrity check before returning
+            JSONObject(content)
             content
         } catch (_: Exception) {
             null
@@ -847,7 +861,7 @@ class StudioStorageManager(private val context: Context) {
             "Initializing"
         }
         val backupStatus = if (backupVaultFile.exists()) "Auto-Backup Ready ✓" else "First Save Pending"
-        return "Atomic File Vault ($sizeKb) • $backupStatus"
+        return "Atomic File Vault v9 ($sizeKb) • $backupStatus"
     }
 
     fun getGoogleEmail(): String? = prefs.getString("google_email", null)
@@ -884,6 +898,10 @@ class StudioStorageManager(private val context: Context) {
                 logsObj?.keys()?.forEach { k ->
                     logsMap[k] = logsObj.optDouble(k, 0.0).toFloat()
                 }
+                val miniDates = mutableSetOf<String>()
+                o.optJSONArray("miniWinDates")?.let { arr ->
+                    for (k in 0 until arr.length()) miniDates.add(arr.optString(k))
+                }
                 result.add(
                     Habit(
                         id = o.optString("id"),
@@ -893,6 +911,7 @@ class StudioStorageManager(private val context: Context) {
                         timeOfDay = runCatching { TimeOfDay.valueOf(o.optString("timeOfDay")) }
                             .getOrDefault(TimeOfDay.ANYTIME),
                         habitStackingCue = o.optString("habitStackingCue", ""),
+                        miniVersion = o.optString("miniVersion", ""),
                         type = runCatching { HabitType.valueOf(o.optString("type")) }
                             .getOrDefault(HabitType.CHECKLIST),
                         colorHex = o.optLong("colorHex", 0xFF34D399),
@@ -901,7 +920,8 @@ class StudioStorageManager(private val context: Context) {
                         stepSize = o.optDouble("stepSize", 1.0).toFloat(),
                         reminderTime = o.optString("reminderTime", ""),
                         customSoundUri = o.optString("customSoundUri", ""),
-                        logs = logsMap
+                        logs = logsMap,
+                        miniWinDates = miniDates
                     )
                 )
             }
@@ -933,6 +953,7 @@ class StudioStorageManager(private val context: Context) {
                     TodoTask(
                         id = o.optString("id"),
                         title = o.optString("title"),
+                        nextTinyStep = o.optString("nextTinyStep", ""),
                         category = o.optString("category", "Personal"),
                         priority = runCatching { TodoPriority.valueOf(o.optString("priority")) }
                             .getOrDefault(TodoPriority.P2_HIGH),
@@ -991,9 +1012,6 @@ class StudioStorageManager(private val context: Context) {
 
             if (completedHabitTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 35)
-                val arenaObj = root.optJSONObject("bossArena") ?: JSONObject()
-                arenaObj.put("strikeCharges", arenaObj.optInt("strikeCharges", 2) + 1)
-                root.put("bossArena", arenaObj)
             }
             writeJsonAtomically(root.toString())
             return completedHabitTitle?.let { it to soundUri }
@@ -1028,9 +1046,6 @@ class StudioStorageManager(private val context: Context) {
 
             if (newlyCompletedTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 25)
-                val arenaObj = root.optJSONObject("bossArena") ?: JSONObject()
-                arenaObj.put("strikeCharges", arenaObj.optInt("strikeCharges", 2) + 1)
-                root.put("bossArena", arenaObj)
             }
             writeJsonAtomically(root.toString())
             return newlyCompletedTitle?.let { it to soundUri }
@@ -1064,8 +1079,13 @@ class StudioStorageManager(private val context: Context) {
         xp: Int,
         streakShields: Int,
         claimedQuests: Set<String>,
-        bossArena: BossArenaState,
         unlockedTrophyIds: Set<String>,
+        topThreeDate: String,
+        topThreeKeys: List<String>,
+        ignitionCompletionsTotal: Int,
+        perfectTopThreeDays: Int,
+        frictionLogs: List<FrictionLog>,
+        ifThenRules: List<IfThenRule>,
         habits: List<Habit>,
         todos: List<TodoTask>,
         goals: List<GoalItem>,
@@ -1073,23 +1093,43 @@ class StudioStorageManager(private val context: Context) {
         notes: List<NotebookEntry>
     ): JSONObject {
         val root = JSONObject()
-        root.put("schemaVersion", 10)
+        root.put("schemaVersion", 11)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("xp", xp)
         root.put("streakShields", streakShields)
         root.put("claimedQuests", JSONArray(claimedQuests.toList()))
         root.put("unlockedTrophyIds", JSONArray(unlockedTrophyIds.toList()))
+        root.put("topThreeDate", topThreeDate)
+        root.put("topThreeKeys", JSONArray(topThreeKeys))
+        root.put("ignitionCompletionsTotal", ignitionCompletionsTotal)
+        root.put("perfectTopThreeDays", perfectTopThreeDays)
 
-        val arenaObj = JSONObject().apply {
-            put("bossLevel", bossArena.bossLevel)
-            put("bossCurrentHp", bossArena.bossCurrentHp)
-            put("bossMaxHp", bossArena.bossMaxHp)
-            put("strikeCharges", bossArena.strikeCharges)
-            put("pendingLootChests", bossArena.pendingLootChests)
-            put("bossesDefeated", bossArena.bossesDefeated)
-            put("totalDamageDealt", bossArena.totalDamageDealt)
+        val frictionArr = JSONArray()
+        frictionLogs.take(60).forEach { fl ->
+            frictionArr.put(
+                JSONObject().apply {
+                    put("id", fl.id)
+                    put("date", fl.date)
+                    put("itemTitle", fl.itemTitle)
+                    put("obstacle", fl.obstacle.name)
+                    put("note", fl.note)
+                }
+            )
         }
-        root.put("bossArena", arenaObj)
+        root.put("frictionLogs", frictionArr)
+
+        val rulesArr = JSONArray()
+        ifThenRules.forEach { rule ->
+            rulesArr.put(
+                JSONObject().apply {
+                    put("id", rule.id)
+                    put("ifTrigger", rule.ifTrigger)
+                    put("thenAction", rule.thenAction)
+                    put("timesTriggered", rule.timesTriggered)
+                }
+            )
+        }
+        root.put("ifThenRules", rulesArr)
 
         val habitsArr = JSONArray()
         habits.forEach { h ->
@@ -1101,6 +1141,7 @@ class StudioStorageManager(private val context: Context) {
                     put("category", h.category)
                     put("timeOfDay", h.timeOfDay.name)
                     put("habitStackingCue", h.habitStackingCue)
+                    put("miniVersion", h.miniVersion)
                     put("type", h.type.name)
                     put("colorHex", h.colorHex)
                     put("targetValue", h.targetValue.toDouble())
@@ -1108,6 +1149,7 @@ class StudioStorageManager(private val context: Context) {
                     put("stepSize", h.stepSize.toDouble())
                     put("reminderTime", h.reminderTime)
                     put("customSoundUri", h.customSoundUri)
+                    put("miniWinDates", JSONArray(h.miniWinDates.toList()))
                     val logsObj = JSONObject()
                     h.logs.forEach { (k, v) -> logsObj.put(k, v.toDouble()) }
                     put("logs", logsObj)
@@ -1132,6 +1174,7 @@ class StudioStorageManager(private val context: Context) {
                 JSONObject().apply {
                     put("id", t.id)
                     put("title", t.title)
+                    put("nextTinyStep", t.nextTinyStep)
                     put("category", t.category)
                     put("priority", t.priority.name)
                     put("date", t.date)
