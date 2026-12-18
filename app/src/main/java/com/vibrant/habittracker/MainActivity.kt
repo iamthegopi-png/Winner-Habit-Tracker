@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     onSurface = AppColors.TextPrimary
                 )
             ) {
-                AlphaApexArenaApp(resumeTick = resumeSignal.intValue)
+                AlphaExecutionStudioApp(resumeTick = resumeSignal.intValue)
             }
         }
     }
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AlphaApexArenaApp(
+fun AlphaExecutionStudioApp(
     resumeTick: Int,
     vm: HabitTrackerViewModel = viewModel()
 ) {
@@ -111,7 +111,7 @@ fun AlphaApexArenaApp(
         }
     }
 
-    // 0 = Habits, 1 = Goals, 2 = Tasks, 3 = Boss Arena, 4 = Sanctuary
+    // 0 = Habits, 1 = Goals, 2 = Tasks, 3 = Execute Cockpit, 4 = Sanctuary
     var currentTab by remember { mutableIntStateOf(0) }
     var showSentinelModal by remember { mutableStateOf(false) }
     var showBrainWidgetStudio by remember { mutableStateOf(false) }
@@ -123,8 +123,9 @@ fun AlphaApexArenaApp(
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
     val skyColors = rememberTimeOfDayAmbientColors()
-    val arenaState = vm.bossArenaState.value
-    val arenaBadgeCount = arenaState.strikeCharges + arenaState.pendingLootChests
+    val pendingTopThree = vm.cachedTopThreeSlots.value.count { !it.isDone }
+    val rescueAlerts = vm.cachedRescuableHabits.value.size
+    val executeBadgeCount = rescueAlerts + pendingTopThree
 
     Box(
         modifier = Modifier
@@ -154,7 +155,7 @@ fun AlphaApexArenaApp(
             bottomBar = {
                 StudioTitaniumBottomDock(
                     currentTab = currentTab,
-                    arenaBadgeCount = arenaBadgeCount,
+                    executeBadgeCount = executeBadgeCount,
                     onSelectTab = { currentTab = it }
                 )
             }
@@ -224,11 +225,19 @@ fun AlphaApexArenaApp(
                                 showFocusTimerModal = true
                             }
                         )
-                        3 -> StudioBossArenaSection(vm = vm)
+                        3 -> StudioExecutionCockpitSection(vm = vm)
                         else -> StudioSanctuaryHubSection(vm = vm)
                     }
                 }
             }
+        }
+
+        // Global 2-Minute Ignition Lock-In Overlay (Triggered from any tab)
+        if (vm.ignitionState.value.isActive) {
+            IgnitionLockInModal(
+                vm = vm,
+                onOpenFocusStudio = { showFocusTimerModal = true }
+            )
         }
 
         if (showBrainWidgetStudio) {
@@ -286,7 +295,7 @@ fun AlphaApexArenaApp(
                     showHabitDialog = false
                     editingHabit = null
                 },
-                onSave = { id, title, emoji, cat, tod, cue, type, col, target, unit, step, reminder, customSound ->
+                onSave = { id, title, emoji, cat, tod, cue, miniVersion, type, col, target, unit, step, reminder, customSound ->
                     CelebrationSoundEngine.stopActiveCustomSound()
                     vm.saveOrUpdateHabit(
                         context = context,
@@ -296,6 +305,7 @@ fun AlphaApexArenaApp(
                         category = cat,
                         timeOfDay = tod,
                         cue = cue,
+                        miniVersion = miniVersion,
                         type = type,
                         colorHex = col,
                         targetValue = target,
