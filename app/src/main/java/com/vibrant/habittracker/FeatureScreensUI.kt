@@ -3,9 +3,6 @@ package com.vibrant.habittracker
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -26,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,8 +37,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -56,9 +52,11 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PsychologyAlt
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
@@ -75,7 +73,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,11 +82,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -106,7 +101,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 // ============================================================================
-// TAB 0: STUDIO HABIT TRACKER (Vision Glass + Localized Micro-Spark Bursts)
+// TAB 0: STUDIO HABIT TRACKER (2-Min Ignite, Mini-Wins & Top-3 Pins)
 // ============================================================================
 @Composable
 fun StudioHabitTrackerSection(
@@ -256,12 +251,25 @@ fun StudioHabitTrackerSection(
         }
 
         itemsIndexed(filteredHabits, key = { _, h -> h.id }) { idx, habit ->
+            val isPinned = vm.isPinnedTopThree(habit.id, isHabit = true)
             StaggeredEntrance(index = (idx + 4).coerceAtMost(7)) {
                 StudioHabitCard(
                     habit = habit,
                     selectedDate = vm.selectedDate.value,
                     viewMode = vm.habitViewMode.value,
+                    isPinnedTopThree = isPinned,
                     onToggleOrStep = { vm.toggleOrStepHabit(context, habit, vm.selectedDate.value) },
+                    onMiniWin = { vm.completeHabitMiniWin(context, habit, vm.selectedDate.value) },
+                    onIgnite = {
+                        vm.startIgnitionSprint(
+                            context = context,
+                            targetId = habit.id,
+                            isHabit = true,
+                            title = habit.title,
+                            tinyStepHint = habit.miniVersion
+                        )
+                    },
+                    onTogglePinTopThree = { vm.toggleTopThreePin(context, habit.id, isHabit = true) },
                     onDecrement = {
                         val cur = habit.valueOn(vm.selectedDate.value)
                         vm.setHabitMeasurement(
@@ -383,7 +391,11 @@ fun StudioHabitCard(
     habit: Habit,
     selectedDate: LocalDate,
     viewMode: HabitViewMode,
+    isPinnedTopThree: Boolean,
     onToggleOrStep: () -> Unit,
+    onMiniWin: () -> Unit,
+    onIgnite: () -> Unit,
+    onTogglePinTopThree: () -> Unit,
     onDecrement: () -> Unit,
     onToggleAnyDate: (LocalDate) -> Unit,
     onOpenCustomValue: () -> Unit,
@@ -391,22 +403,24 @@ fun StudioHabitCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val isDone = habit.isCompletedOn(selectedDate)
+    val isFullDone = habit.isFullCompletedOn(selectedDate)
+    val isMiniDone = habit.isMiniWinOn(selectedDate)
+    val isAnyDone = isFullDone || isMiniDone
     val valueToday = habit.valueOn(selectedDate)
     val progress = habit.progressOn(selectedDate)
-    val streak = remember(habit.logs, selectedDate) { habit.currentStreak() }
+    val streak = remember(habit.logs, habit.miniWinDates, selectedDate) { habit.currentStreak() }
     var sparkTrigger by remember { mutableIntStateOf(0) }
 
     val scale by animateFloatAsState(
-        targetValue = if (isDone) 1.06f else 1f,
+        targetValue = if (isFullDone) 1.06f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "habitBtnScale"
     )
 
     StudioGlassCard(
         cornerRadius = 24.dp,
-        accentColor = if (isDone) habit.accentColor else AppColors.BorderSubtle,
-        accentAlpha = if (isDone) 0.65f else 0.35f,
+        accentColor = if (isAnyDone) habit.accentColor else AppColors.BorderSubtle,
+        accentAlpha = if (isAnyDone) 0.65f else 0.35f,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -444,10 +458,15 @@ fun StudioHabitCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (habit.habitStackingCue.isNotBlank()) {
+                        val hintLine = when {
+                            habit.miniVersion.isNotBlank() -> "⚡ Mini-Win: ${habit.miniVersion}"
+                            habit.habitStackingCue.isNotBlank() -> "🔗 ${habit.habitStackingCue}"
+                            else -> ""
+                        }
+                        if (hintLine.isNotBlank()) {
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "🔗 ${habit.habitStackingCue}",
+                                text = hintLine,
                                 color = AppColors.TextSecondary,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -471,10 +490,20 @@ fun StudioHabitCard(
                             .scale(scale)
                             .size(46.dp)
                             .clip(RoundedCornerShape(15.dp))
-                            .background(if (isDone) habit.accentColor else habit.accentColor.copy(alpha = 0.15f))
-                            .border(1.4.dp, habit.accentColor, RoundedCornerShape(15.dp))
+                            .background(
+                                when {
+                                    isFullDone -> habit.accentColor
+                                    isMiniDone -> AppColors.SolarGold.copy(alpha = 0.28f)
+                                    else -> habit.accentColor.copy(alpha = 0.15f)
+                                }
+                            )
+                            .border(
+                                width = 1.4.dp,
+                                color = if (isMiniDone && !isFullDone) AppColors.SolarGold else habit.accentColor,
+                                shape = RoundedCornerShape(15.dp)
+                            )
                             .studioBounceClick {
-                                if (!isDone || habit.type == HabitType.MEASUREMENT || habit.type == HabitType.FOCUS_TIMER) {
+                                if (!isFullDone || habit.type == HabitType.MEASUREMENT || habit.type == HabitType.FOCUS_TIMER) {
                                     sparkTrigger += 1
                                 }
                                 onToggleOrStep()
@@ -484,11 +513,16 @@ fun StudioHabitCard(
                         Icon(
                             imageVector = when {
                                 habit.type == HabitType.QUIT_SHIELD -> Icons.Default.Shield
-                                isDone -> Icons.Default.Check
+                                isFullDone -> Icons.Default.Check
+                                isMiniDone -> Icons.Default.Bolt
                                 else -> Icons.Default.Add
                             },
                             contentDescription = "Complete",
-                            tint = if (isDone) Color.Black else habit.accentColor
+                            tint = when {
+                                isFullDone -> Color.Black
+                                isMiniDone -> AppColors.SolarGold
+                                else -> habit.accentColor
+                            }
                         )
                     }
                 }
@@ -496,6 +530,7 @@ fun StudioHabitCard(
 
             Spacer(Modifier.height(8.dp))
 
+            // Quick Execution Row: Streak, Mini-Win Button, 2-Min Ignite & Pin Top-3
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -515,25 +550,22 @@ fun StudioHabitCard(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
-                    if (habit.reminderTime.isNotBlank()) {
-                        Surface(color = AppColors.CyberCyan.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
+                    if (!isFullDone) {
+                        Surface(
+                            color = if (isMiniDone) AppColors.SolarGold else AppColors.SolarGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.7.dp, AppColors.SolarGold.copy(alpha = 0.55f)),
+                            modifier = Modifier.studioBounceClick {
+                                sparkTrigger += 1
+                                onMiniWin()
+                            }
+                        ) {
                             Text(
-                                text = "🔔 ${habit.reminderTime}",
-                                color = AppColors.CyberCyan,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (isMiniDone) "⚡ Mini ✓" else "⚡ Mini-Win",
+                                color = if (isMiniDone) Color.Black else AppColors.SolarGold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                    if (habit.customSoundUri.isNotBlank()) {
-                        Surface(color = AppColors.ElectricViolet.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
-                            Text(
-                                text = "🎵",
-                                color = AppColors.ElectricViolet,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -542,9 +574,9 @@ fun StudioHabitCard(
                             Text(
                                 text = "${valueToday.cleanStr()}/${habit.targetValue.cleanStr()} ${habit.unit}",
                                 color = habit.accentColor,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -554,8 +586,14 @@ fun StudioHabitCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    SmallToolPillButton(Icons.Default.RocketLaunch, AppColors.CyberCyan, onIgnite)
+                    SmallToolPillButton(
+                        icon = Icons.Default.PushPin,
+                        tint = if (isPinnedTopThree) AppColors.SolarGold else AppColors.TextMuted,
+                        onClick = onTogglePinTopThree
+                    )
                     if (habit.type == HabitType.FOCUS_TIMER || habit.type == HabitType.MEASUREMENT) {
-                        SmallToolPillButton(Icons.Default.Timer, AppColors.CyberCyan, onLaunchFocus)
+                        SmallToolPillButton(Icons.Default.Timer, AppColors.MintGlow, onLaunchFocus)
                         SmallToolPillButton(Icons.Default.Remove, AppColors.TextSecondary, onDecrement)
                         SmallToolPillButton(Icons.Default.MoreVert, habit.accentColor, onOpenCustomValue)
                     }
@@ -600,7 +638,8 @@ fun StudioSevenDayInteractiveStrip(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         days.forEach { d ->
-            val done = habit.isCompletedOn(d)
+            val fullDone = habit.isFullCompletedOn(d)
+            val miniDone = habit.isMiniWinOn(d)
             val raw = habit.valueOn(d)
             val isToday = d == today
 
@@ -617,7 +656,8 @@ fun StudioSevenDayInteractiveStrip(
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             when {
-                                done -> habit.accentColor
+                                fullDone -> habit.accentColor
+                                miniDone -> AppColors.SolarGold.copy(alpha = 0.72f)
                                 raw > 0f -> habit.accentColor.copy(alpha = 0.35f)
                                 else -> AppColors.BgCardElevated
                             }
@@ -634,13 +674,17 @@ fun StudioSevenDayInteractiveStrip(
                         if (raw > 0f) {
                             Text(
                                 text = raw.cleanStr(),
-                                color = if (done) Color.Black else AppColors.TextPrimary,
+                                color = if (fullDone) Color.Black else AppColors.TextPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        } else if (miniDone) {
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
                         }
-                    } else if (done) {
+                    } else if (fullDone) {
                         Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+                    } else if (miniDone) {
+                        Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -764,7 +808,7 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Define a deadline and log daily progress to charge Arena Strikes.",
+                            text = "Define a deadline and log daily progress step by step.",
                             color = AppColors.TextSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
@@ -1100,7 +1144,7 @@ fun StudioGoalCard(
 }
 
 // ============================================================================
-// TAB 2: TO-DO MATRIX WITH AUTOMATIC DAILY RENEWAL & MICRO-SPARKS
+// TAB 2: MISSION MATRIX (With 2-Min Ignition, Tiny First Step & Top-3 Pins)
 // ============================================================================
 @Composable
 fun StudioTodoMatrixSection(
@@ -1141,8 +1185,8 @@ fun StudioTodoMatrixSection(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Each completed mission charges +1 Arena Strike",
-                    color = AppColors.MintGlow,
+                    text = "Tap 🚀 on any resisted task to launch a 2-Min Ignition",
+                    color = AppColors.CyberCyan,
                     fontSize = 11.sp
                 )
             }
@@ -1203,11 +1247,23 @@ fun StudioTodoMatrixSection(
             contentPadding = PaddingValues(vertical = 10.dp)
         ) {
             itemsIndexed(filteredTodos, key = { _, t -> t.id }) { idx, task ->
+                val isPinned = vm.isPinnedTopThree(task.id, isHabit = false)
                 StaggeredEntrance(index = idx.coerceAtMost(6)) {
                     StudioTodoCard(
                         task = task,
+                        isPinnedTopThree = isPinned,
                         onToggleMain = { vm.toggleTodo(context, task) },
                         onToggleSubTask = { subId -> vm.toggleSubTask(context, task, subId) },
+                        onIgnite = {
+                            vm.startIgnitionSprint(
+                                context = context,
+                                targetId = task.id,
+                                isHabit = false,
+                                title = task.title,
+                                tinyStepHint = task.nextTinyStep
+                            )
+                        },
+                        onTogglePinTopThree = { vm.toggleTopThreePin(context, task.id, isHabit = false) },
                         onStartFocus = { onLaunchTaskTimer(task) },
                         onEdit = {
                             editingTask = task
@@ -1228,9 +1284,21 @@ fun StudioTodoMatrixSection(
                 showAddTodo = false
                 editingTask = null
             },
-            onSave = { id, title, cat, prio, remTime, mins, subs, rec, customSound ->
+            onSave = { id, title, tinyStep, cat, prio, remTime, mins, subs, rec, customSound ->
                 CelebrationSoundEngine.stopActiveCustomSound()
-                vm.saveOrUpdateTodoTask(context, id, title, cat, prio, remTime, mins, subs, rec, customSound)
+                vm.saveOrUpdateTodoTask(
+                    context = context,
+                    existingId = id,
+                    title = title,
+                    nextTinyStep = tinyStep,
+                    category = cat,
+                    priority = prio,
+                    reminderTime = remTime,
+                    estimatedMinutes = mins,
+                    subTaskTitles = subs,
+                    isRecurring = rec,
+                    customSoundUri = customSound
+                )
                 showAddTodo = false
                 editingTask = null
             }
@@ -1241,8 +1309,11 @@ fun StudioTodoMatrixSection(
 @Composable
 fun StudioTodoCard(
     task: TodoTask,
+    isPinnedTopThree: Boolean,
     onToggleMain: () -> Unit,
     onToggleSubTask: (String) -> Unit,
+    onIgnite: () -> Unit,
+    onTogglePinTopThree: () -> Unit,
     onStartFocus: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -1292,14 +1363,25 @@ fun StudioTodoCard(
 
                 Spacer(Modifier.width(8.dp))
 
-                Text(
-                    text = task.title,
-                    color = if (task.isCompleted) AppColors.TextMuted else AppColors.TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title,
+                        color = if (task.isCompleted) AppColors.TextMuted else AppColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    )
+                    if (task.nextTinyStep.isNotBlank() && !task.isCompleted) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "🚀 First step: ${task.nextTinyStep}",
+                            color = AppColors.CyberCyan,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -1342,21 +1424,18 @@ fun StudioTodoCard(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    if (task.customSoundUri.isNotBlank()) {
-                        Surface(color = AppColors.ElectricViolet.copy(alpha = 0.16f), shape = RoundedCornerShape(6.dp)) {
-                            Text(
-                                text = "🎵",
-                                color = AppColors.ElectricViolet,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallToolPillButton(Icons.Default.PlayArrow, AppColors.CyberCyan, onStartFocus)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (!task.isCompleted) {
+                        SmallToolPillButton(Icons.Default.RocketLaunch, AppColors.CyberCyan, onIgnite)
+                    }
+                    SmallToolPillButton(
+                        icon = Icons.Default.PushPin,
+                        tint = if (isPinnedTopThree) AppColors.SolarGold else AppColors.TextMuted,
+                        onClick = onTogglePinTopThree
+                    )
+                    SmallToolPillButton(Icons.Default.PlayArrow, AppColors.MintGlow, onStartFocus)
                     SmallToolPillButton(Icons.Default.Edit, AppColors.TextSecondary, onEdit)
                     SmallToolPillButton(Icons.Default.Close, AppColors.TextMuted, onDelete)
                 }
@@ -1401,60 +1480,47 @@ fun StudioTodoCard(
 }
 
 // ============================================================================
-// TAB 3: NEW SHADOW BOSS ARENA & TROPHY SHOWCASE (Replaces Hourly Audit)
+// TAB 3: NEW EXECUTION COCKPIT (Autopilot, 2-Min Ignition, Top 3, Rescue & If-Then)
 // ============================================================================
 @Composable
-fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
+fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
     val context = LocalContext.current
-    val arena = vm.bossArenaState.value
-    val archetype = arena.archetype
-    val bossPrimary = Color(archetype.primaryHex)
-    val bossSecondary = Color(archetype.secondaryHex)
-    val strikeSignal = vm.lastStrikeSignal.intValue
-    val lastDamage = vm.lastStrikeDamage.intValue
-    val wasCrit = vm.lastStrikeWasCrit.value
-    val stats = vm.cachedCharacterStats.value
+    val recommended = vm.cachedRecommendedAction.value
+    val topThreeSlots = vm.cachedTopThreeSlots.value
+    val rescuableHabits = vm.cachedRescuableHabits.value
+    val topBlocker = vm.cachedTopBlocker.value
 
-    // Dual-layer AAA HP bar: instant drop + delayed crimson/gold trail
-    val mainHpFraction by animateFloatAsState(
-        targetValue = arena.hpFraction,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "bossHpMain"
-    )
-    val trailHpFraction by animateFloatAsState(
-        targetValue = arena.hpFraction,
-        animationSpec = tween(680, easing = LinearOutSlowInEasing),
-        label = "bossHpTrail"
-    )
+    var showTopThreePicker by remember { mutableStateOf(false) }
+    var showObstacleDialog by remember { mutableStateOf(false) }
+    var obstacleTargetTitle by remember { mutableStateOf("") }
+    var showAddRuleDialog by remember { mutableStateOf(false) }
 
-    // Floating Damage Popup Animation
-    val damageFloatProgress = remember { Animatable(1f) }
-    LaunchedEffect(strikeSignal) {
-        if (strikeSignal > 0) {
-            damageFloatProgress.snapTo(0f)
-            damageFloatProgress.animateTo(1f, tween(850, easing = LinearOutSlowInEasing))
-        }
-    }
+    val topThreeDoneCount = topThreeSlots.count { it.isDone }
+    val topThreeProgress by animateFloatAsState(
+        targetValue = if (topThreeSlots.isEmpty()) 0f else topThreeDoneCount.toFloat() / 3f,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "top3Prog"
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Interactive 3D Shadow Boss Stage
-        item(key = "boss_stage") {
+        // 1. AUTOPILOT "DO THIS RIGHT NOW" CARD (Kills Decision Fatigue)
+        item(key = "autopilot_card") {
             StaggeredEntrance(index = 0) {
+                val accent = recommended?.let { Color(it.accentHex) } ?: AppColors.MintGlow
                 StudioGlassCard(
                     cornerRadius = 28.dp,
-                    accentColor = bossPrimary,
+                    accentColor = accent,
                     accentAlpha = 0.72f,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(18.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1462,232 +1528,462 @@ fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = bossPrimary.copy(alpha = 0.18f),
+                                color = accent.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, bossPrimary.copy(alpha = 0.5f))
+                                border = BorderStroke(0.8.dp, accent.copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = "SHADOW BOSS • TIER ${arena.bossLevel}",
-                                    color = bossPrimary,
+                                    text = recommended?.reasonBadge ?: "ALL CLEAR ✓",
+                                    color = accent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.8.sp,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-
-                            Surface(
-                                color = AppColors.SolarGold.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "⚔️ ${arena.strikeCharges} Strikes Ready",
-                                    color = AppColors.SolarGold,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // 3D Boss Illustration + Floating Critical Hit Number
-                        Box(
-                            modifier = Modifier.size(196.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ShadowBoss3DCanvas(
-                                archetype = archetype,
-                                bossLevel = arena.bossLevel,
-                                strikeSignal = strikeSignal,
-                                wasCrit = wasCrit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-
-                            if (damageFloatProgress.value < 0.98f && lastDamage > 0) {
-                                val t = damageFloatProgress.value
-                                Text(
-                                    text = if (wasCrit) "-$lastDamage CRIT! ⚡" else "-$lastDamage",
-                                    color = if (wasCrit) AppColors.SolarGold else Color.White,
-                                    fontSize = if (wasCrit) 24.sp else 20.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.graphicsLayer {
-                                        translationY = -20f - (78f * t)
-                                        alpha = (1f - t).coerceIn(0f, 1f)
-                                        val s = if (wasCrit) 1.18f - 0.15f * t else 1.0f
-                                        scaleX = s
-                                        scaleY = s
-                                    }
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(4.dp))
-
-                        Text(
-                            text = archetype.title,
-                            color = AppColors.TextPrimary,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = archetype.tauntQuote,
-                            color = AppColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontStyle = FontStyle.Italic,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // Dual-Layer Smooth Draining HP Bar
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
                             Text(
-                                text = "BOSS INTEGRITY",
+                                text = "DO THIS RIGHT NOW",
                                 color = AppColors.TextSecondary,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
-                            )
-                            RollingCounterText(
-                                text = "${arena.bossCurrentHp} / ${arena.bossMaxHp} HP",
-                                color = bossPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(12.dp))
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(12.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(AppColors.BgSurface)
-                                .border(0.8.dp, AppColors.BorderSubtle, RoundedCornerShape(6.dp))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(trailHpFraction)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(AppColors.SolarGold.copy(alpha = 0.55f))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(mainHpFraction)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        Brush.horizontalGradient(listOf(bossPrimary, bossSecondary))
+                        if (recommended != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExecutionIgnitionOrbCanvas(
+                                    progress = if (topThreeSlots.isEmpty()) 0.35f else (topThreeProgress.coerceAtLeast(0.18f)),
+                                    accentColor = accent,
+                                    isRunning = false,
+                                    modifier = Modifier.size(84.dp)
+                                )
+
+                                Spacer(Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${recommended.emoji} ${recommended.title}",
+                                        color = AppColors.TextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                            )
-                        }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = recommended.subtitle,
+                                        color = AppColors.TextSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            }
 
-                        Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(14.dp))
 
-                        // Primary Tactile Strike Action Button
-                        val canStrike = arena.strikeCharges > 0
-                        Button(
-                            onClick = { vm.unleashBossStrike(context) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (canStrike) bossPrimary else AppColors.BgCardElevated
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = null,
-                                tint = if (canStrike) Color.White else AppColors.TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (canStrike) {
-                                    "UNLEASH SENTINEL STRIKE (${arena.strikeCharges})"
-                                } else {
-                                    "FINISH HABITS / GOALS TO CHARGE STRIKES"
+                            // Primary Action: 2-Minute Ignition Sprint
+                            Button(
+                                onClick = {
+                                    vm.startIgnitionSprint(
+                                        context = context,
+                                        targetId = recommended.id,
+                                        isHabit = recommended.isHabit,
+                                        title = recommended.title,
+                                        tinyStepHint = recommended.miniVersion
+                                    )
                                 },
-                                color = if (canStrike) Color.White else AppColors.TextMuted,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.5.sp
-                            )
+                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                shape = RoundedCornerShape(15.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "START 2-MINUTE IGNITION",
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
+                            // Secondary Friction-Buster Controls
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (recommended.isHabit) {
+                                            vm.habits.find { it.id == recommended.id }?.let {
+                                                vm.toggleOrStepHabit(context, it, LocalDate.now())
+                                            }
+                                        } else {
+                                            vm.todos.find { it.id == recommended.id }?.let {
+                                                vm.toggleTodo(context, it)
+                                            }
+                                        }
+                                    },
+                                    border = BorderStroke(1.dp, AppColors.MintGlow),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Text("✓ Done Now", color = AppColors.MintGlow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                if (recommended.isHabit) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            vm.habits.find { it.id == recommended.id }?.let {
+                                                vm.completeHabitMiniWin(context, it, LocalDate.now())
+                                            }
+                                        },
+                                        border = BorderStroke(1.dp, AppColors.SolarGold),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(vertical = 8.dp)
+                                    ) {
+                                        Text("⚡ Mini-Win", color = AppColors.SolarGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        obstacleTargetTitle = recommended.title
+                                        showObstacleDialog = true
+                                    },
+                                    border = BorderStroke(1.dp, AppColors.CrimsonRose.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(0.85f),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Text("Stuck?", color = AppColors.CrimsonRose, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("🏆", fontSize = 38.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Peak Execution — Everything Done!",
+                                    color = AppColors.MintGlow,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    text = "Every habit and priority mission is complete for today.",
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 2. Victory Loot Chest Banner (Appears whenever a Boss is defeated)
-        if (arena.pendingLootChests > 0) {
-            item(key = "loot_chest_banner") {
+        // 2. STREAK RESCUE ALERT BANNER (Never Miss Twice)
+        if (rescuableHabits.isNotEmpty()) {
+            item(key = "streak_rescue_banner") {
                 StudioGlassCard(
                     cornerRadius = 22.dp,
                     accentColor = AppColors.SolarGold,
                     accentAlpha = 0.85f,
-                    onClick = { vm.openLootChest(context) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(AppColors.SolarGold.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
+                            Text(
+                                text = "🛡️ STREAK RESCUE AVAILABLE",
+                                color = AppColors.SolarGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "${vm.streakShields.intValue} Shield(s) Ready",
+                                color = AppColors.MintGlow,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        rescuableHabits.forEach { habit ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CardGiftcard,
-                                    contentDescription = null,
-                                    tint = AppColors.SolarGold,
-                                    modifier = Modifier.size(24.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${habit.emoji} ${habit.title}",
+                                        color = AppColors.TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "Missed yesterday — rescue now before streak resets",
+                                        color = AppColors.TextSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Button(
+                                    onClick = { vm.rescueHabitStreak(context, habit) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.SolarGold),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Rescue", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. TODAY'S TOP 3 NON-NEGOTIABLES CONTRACT
+        item(key = "top_three_contract") {
+            StaggeredEntrance(index = 1) {
+                StudioGlassCard(
+                    cornerRadius = 24.dp,
+                    accentColor = if (topThreeDoneCount == 3 && topThreeSlots.size == 3) AppColors.MintGlow else AppColors.CyberCyan,
+                    accentAlpha = 0.55f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "📌 TODAY'S TOP 3 NON-NEGOTIABLES",
+                                    color = AppColors.SolarGold,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "Win these 3 & today is a victory ($topThreeDoneCount/3)",
+                                    color = AppColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "🎁 ${arena.pendingLootChests} Victory Chest(s) Ready!",
-                                    color = AppColors.SolarGold,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.sp
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SmallToolPillButton(
+                                    icon = Icons.Default.AutoFixHigh,
+                                    tint = AppColors.CyberCyan,
+                                    onClick = { vm.autoFillTopThree(context) }
                                 )
-                                Text(
-                                    text = "Tap to claim bonus XP, Streak Shield & Strike Charge",
-                                    color = AppColors.TextSecondary,
-                                    fontSize = 11.sp
+                                SmallToolPillButton(
+                                    icon = Icons.Default.Edit,
+                                    tint = AppColors.SolarGold,
+                                    onClick = { showTopThreePicker = true }
                                 )
                             }
                         }
 
-                        Surface(
-                            color = AppColors.SolarGold,
-                            shape = RoundedCornerShape(10.dp)
+                        LinearProgressIndicator(
+                            progress = { topThreeProgress },
+                            color = if (topThreeDoneCount == 3) AppColors.MintGlow else AppColors.SolarGold,
+                            trackColor = AppColors.BgCardElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+
+                        if (topThreeSlots.isEmpty()) {
+                            OutlinedButton(
+                                onClick = { vm.autoFillTopThree(context) },
+                                border = BorderStroke(1.dp, AppColors.SolarGold),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Auto-Pick My Top 3 for Today", color = AppColors.SolarGold, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            topThreeSlots.forEach { slot ->
+                                val slotAccent = Color(slot.accentHex)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(AppColors.BgSurface)
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = if (slot.isDone) AppColors.MintGlow.copy(alpha = 0.5f) else AppColors.BorderSubtle,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                if (slot.isHabit) {
+                                                    vm.habits.find { it.id == slot.id }?.let {
+                                                        vm.toggleOrStepHabit(context, it, LocalDate.now())
+                                                    }
+                                                } else {
+                                                    vm.todos.find { it.id == slot.id }?.let {
+                                                        vm.toggleTodo(context, it)
+                                                    }
+                                                }
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(if (slot.isDone) AppColors.MintGlow else Color.Transparent)
+                                                .border(2.dp, if (slot.isDone) AppColors.MintGlow else slotAccent, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (slot.isDone) {
+                                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "${slot.emoji} ${slot.title}",
+                                            color = if (slot.isDone) AppColors.TextMuted else AppColors.TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            textDecoration = if (slot.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    if (!slot.isDone) {
+                                        SmallToolPillButton(
+                                            icon = Icons.Default.RocketLaunch,
+                                            tint = AppColors.CyberCyan,
+                                            onClick = {
+                                                val hint = if (slot.isHabit) {
+                                                    vm.habits.find { it.id == slot.id }?.miniVersion.orEmpty()
+                                                } else {
+                                                    vm.todos.find { it.id == slot.id }?.nextTinyStep.orEmpty()
+                                                }
+                                                vm.startIgnitionSprint(context, slot.id, slot.isHabit, slot.title, hint)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. EXECUTION ENGINE TELEMETRY
+        item(key = "execution_metrics") {
+            StaggeredEntrance(index = 2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioMetricPill(Modifier.weight(1f), "🚀 Ignitions", "${vm.ignitionCompletionsTotal.intValue}", AppColors.CyberCyan)
+                    StudioMetricPill(Modifier.weight(1f), "🏆 Top-3 Wins", "${vm.perfectTopThreeDays.intValue}", AppColors.SolarGold)
+                    StudioMetricPill(Modifier.weight(1f), "🛡️ Shields", "${vm.streakShields.intValue}", AppColors.MintGlow)
+                }
+            }
+        }
+
+        // 5. OBSTACLE DIAGNOSTIC & BLOCKER COACH
+        item(key = "obstacle_coach") {
+            StaggeredEntrance(index = 3) {
+                val blockerColor = topBlocker?.first?.let { Color(it.colorHex) } ?: AppColors.ElectricViolet
+                StudioGlassCard(
+                    cornerRadius = 22.dp,
+                    accentColor = blockerColor,
+                    accentAlpha = 0.55f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Default.PsychologyAlt, contentDescription = null, tint = blockerColor, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "OBSTACLE DIAGNOSTIC",
+                                    color = blockerColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    obstacleTargetTitle = recommended?.title ?: "Daily Execution"
+                                    showObstacleDialog = true
+                                },
+                                border = BorderStroke(1.dp, blockerColor),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Log Blocker", color = blockerColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (topBlocker != null) {
+                            val (obs, count) = topBlocker
                             Text(
-                                text = "OPEN",
-                                color = Color.Black,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                text = "Top Blocker: ${obs.emoji} ${obs.label} (${count}x logged)",
+                                color = AppColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "💡 Fix: ${obs.counterStrategy}",
+                                color = AppColors.Platinum,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
+                            )
+                        } else {
+                            Text(
+                                text = "When you skip or stall on a habit, tap 'Log Blocker' so the app pinpoints what's holding you back and shows the exact counter-move.",
+                                color = AppColors.TextSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
                             )
                         }
                     }
@@ -1695,36 +1991,82 @@ fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
             }
         }
 
-        // 3. Arena Combat Stats Summary
-        item(key = "arena_stats_row") {
-            StaggeredEntrance(index = 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // 6. PERSONAL IF-THEN IMPLEMENTATION PLAYBOOK
+        item(key = "if_then_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🧭 If-Then Action Playbook",
+                    color = AppColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                OutlinedButton(
+                    onClick = { showAddRuleDialog = true },
+                    border = BorderStroke(1.dp, AppColors.MintGlow),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    StudioMetricPill(
-                        modifier = Modifier.weight(1f),
-                        title = "🏆 Bosses Slain",
-                        value = "${arena.bossesDefeated}",
-                        color = AppColors.SolarGold
-                    )
-                    StudioMetricPill(
-                        modifier = Modifier.weight(1f),
-                        title = "💥 Total Damage",
-                        value = "${arena.totalDamageDealt}",
-                        color = AppColors.CrimsonRose
-                    )
-                    StudioMetricPill(
-                        modifier = Modifier.weight(1f),
-                        title = "⚡ Combo Power",
-                        value = "${stats.comboMultiplier}x",
-                        color = AppColors.MintGlow
-                    )
+                    Icon(Icons.Default.Add, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Rule", color = AppColors.MintGlow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // 4. Permanent Studio Trophy Showcase
+        items(vm.ifThenRules, key = { it.id }) { rule ->
+            StudioGlassCard(
+                cornerRadius = 18.dp,
+                accentColor = AppColors.MintGlow,
+                accentAlpha = 0.35f,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "IF: ${rule.ifTrigger}",
+                        color = AppColors.SolarGold,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "THEN: ${rule.thenAction}",
+                        color = AppColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = AppColors.MintGlow.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.studioBounceClick { vm.triggerIfThenRule(context, rule.id) }
+                        ) {
+                            Text(
+                                text = "✓ Followed This (+15 XP) • ${rule.timesTriggered}x",
+                                color = AppColors.MintGlow,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        SmallToolPillButton(
+                            icon = Icons.Default.Delete,
+                            tint = AppColors.TextMuted,
+                            onClick = { vm.deleteIfThenRule(context, rule.id) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. STUDIO EXECUTION TROPHIES
         item(key = "trophy_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1735,21 +2077,11 @@ fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.EmojiEvents,
-                        contentDescription = null,
-                        tint = AppColors.SolarGold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Studio Trophy Showcase",
-                        color = AppColors.TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
+                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = AppColors.SolarGold, modifier = Modifier.size(18.dp))
+                    Text("Execution Milestones", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Text(
-                    text = "${vm.unlockedTrophyIds.size}/${TrophyBadge.entries.size} Unlocked",
+                    text = "${vm.unlockedTrophyIds.size}/${TrophyBadge.entries.size} Earned",
                     color = AppColors.MintGlow,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -1758,28 +2090,51 @@ fun StudioBossArenaSection(vm: HabitTrackerViewModel) {
         }
 
         val trophyRows = TrophyBadge.entries.chunked(2)
-        itemsIndexed(trophyRows, key = { idx, _ -> "trophy_row_$idx" }) { rowIdx, pair ->
-            StaggeredEntrance(index = (rowIdx + 2).coerceAtMost(6)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    pair.forEach { badge ->
-                        val unlocked = vm.unlockedTrophyIds.contains(badge.id)
-                        TrophyBadgeCard(
-                            badge = badge,
-                            unlocked = unlocked,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
+        itemsIndexed(trophyRows, key = { idx, _ -> "trophy_row_$idx" }) { _, pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                pair.forEach { badge ->
+                    TrophyBadgeCard(
+                        badge = badge,
+                        unlocked = vm.unlockedTrophyIds.contains(badge.id),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
 
         item { Spacer(Modifier.height(28.dp)) }
+    }
+
+    if (showTopThreePicker) {
+        TopThreePickerDialog(
+            vm = vm,
+            onDismiss = { showTopThreePicker = false }
+        )
+    }
+
+    if (showObstacleDialog) {
+        LogObstacleFrictionDialog(
+            defaultItemTitle = obstacleTargetTitle,
+            onDismiss = { showObstacleDialog = false },
+            onSave = { title, obstacle, note ->
+                vm.logObstacleFriction(context, title, obstacle, note)
+                showObstacleDialog = false
+            }
+        )
+    }
+
+    if (showAddRuleDialog) {
+        AddIfThenRuleDialog(
+            onDismiss = { showAddRuleDialog = false },
+            onSave = { ifTrigger, thenAction ->
+                vm.addIfThenRule(context, ifTrigger, thenAction)
+                showAddRuleDialog = false
+            }
+        )
     }
 }
 
@@ -1818,12 +2173,7 @@ fun TrophyBadgeCard(
                 if (unlocked) {
                     Text(badge.emoji, fontSize = 22.sp)
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Locked",
-                        tint = AppColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(Icons.Default.Lock, contentDescription = "Locked", tint = AppColors.TextMuted, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -2195,32 +2545,15 @@ fun StudioJournalEntryCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "✨ DAILY WINS & GRATITUDE",
-                            color = theme.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("✨ DAILY WINS & GRATITUDE", color = theme.accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = entry.gratitudeOrWins,
-                            color = theme.textPrimary,
-                            fontSize = bodyFontSize,
-                            lineHeight = bodyLineHeight,
-                            fontFamily = FontFamily.Serif
-                        )
+                        Text(entry.gratitudeOrWins, color = theme.textPrimary, fontSize = bodyFontSize, lineHeight = bodyLineHeight, fontFamily = FontFamily.Serif)
                     }
                 }
             }
 
             if (entry.dailyStory.isNotBlank()) {
-                Text(
-                    text = entry.dailyStory,
-                    color = theme.textPrimary,
-                    fontSize = bodyFontSize,
-                    lineHeight = bodyLineHeight,
-                    fontFamily = FontFamily.Serif
-                )
+                Text(entry.dailyStory, color = theme.textPrimary, fontSize = bodyFontSize, lineHeight = bodyLineHeight, fontFamily = FontFamily.Serif)
             }
 
             if (entry.frictionOrMistakes.isNotBlank()) {
@@ -2230,19 +2563,9 @@ fun StudioJournalEntryCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "🔍 REFLECTION ON FRICTION",
-                            color = AppColors.CrimsonRose,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("🔍 REFLECTION ON FRICTION", color = AppColors.CrimsonRose, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = entry.frictionOrMistakes,
-                            color = theme.textPrimary,
-                            fontSize = (13.5f * fontScale).sp,
-                            lineHeight = (20f * fontScale).sp
-                        )
+                        Text(entry.frictionOrMistakes, color = theme.textPrimary, fontSize = (13.5f * fontScale).sp, lineHeight = (20f * fontScale).sp)
                     }
                 }
             }
@@ -2254,19 +2577,10 @@ fun StudioJournalEntryCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "🎯 ACTIONS TO TAKE",
-                            color = AppColors.MintGlow,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("🎯 ACTIONS TO TAKE", color = AppColors.MintGlow, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(4.dp))
                         entry.actionItems.forEach { act ->
-                            Text(
-                                text = "• $act",
-                                color = theme.textPrimary,
-                                fontSize = (13.5f * fontScale).sp
-                            )
+                            Text("• $act", color = theme.textPrimary, fontSize = (13.5f * fontScale).sp)
                         }
                     }
                 }
@@ -2318,11 +2632,7 @@ fun StudioSecondBrainNotebookSection(vm: HabitTrackerViewModel) {
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif
                 )
-                Text(
-                    text = "Notes, mental models & active recall",
-                    color = theme.textSecondary,
-                    fontSize = 12.sp
-                )
+                Text("Notes, mental models & active recall", color = theme.textSecondary, fontSize = 12.sp)
             }
             Button(
                 onClick = {
@@ -2453,42 +2763,18 @@ fun StudioNotebookCard(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = note.category.label.uppercase(),
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text(note.category.label.uppercase(), color = accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         if (note.category == NoteCategory.BOOK_SUMMARY) {
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "• ${note.readingProgress}% Read",
-                                color = theme.accent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("• ${note.readingProgress}% Read", color = theme.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(
-                        text = note.title,
-                        color = theme.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        fontFamily = FontFamily.Serif
-                    )
-                    Text(
-                        text = note.authorOrSubtitle,
-                        color = theme.textSecondary,
-                        fontSize = 13.sp
-                    )
+                    Text(note.title, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFamily = FontFamily.Serif)
+                    Text(note.authorOrSubtitle, color = theme.textSecondary, fontSize = 13.sp)
                 }
 
                 IconButton(onClick = onTogglePin) {
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = "Pin",
-                        tint = if (note.isPinned) AppColors.SolarGold else theme.textSecondary.copy(alpha = 0.4f)
-                    )
+                    Icon(Icons.Default.PushPin, contentDescription = "Pin", tint = if (note.isPinned) AppColors.SolarGold else theme.textSecondary.copy(alpha = 0.4f))
                 }
                 IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
@@ -2500,53 +2786,23 @@ fun StudioNotebookCard(
 
             if (note.favoriteQuote.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Surface(
-                    color = theme.bgColor,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "“${note.favoriteQuote}”",
-                        color = theme.accent,
-                        fontStyle = FontStyle.Italic,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = bodyFontSize,
-                        lineHeight = bodyLineHeight,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                Surface(color = theme.bgColor, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("“${note.favoriteQuote}”", color = theme.accent, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif, fontSize = bodyFontSize, lineHeight = bodyLineHeight, modifier = Modifier.padding(14.dp))
                 }
             }
 
             if (note.keyTakeaways.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "💡 KEY TAKEAWAYS",
-                    color = accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Text("💡 KEY TAKEAWAYS", color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(4.dp))
                 note.keyTakeaways.forEach { bullet ->
-                    Text(
-                        text = "• $bullet",
-                        color = theme.textPrimary,
-                        fontSize = bodyFontSize,
-                        lineHeight = bodyLineHeight,
-                        fontFamily = FontFamily.Serif,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
+                    Text("• $bullet", color = theme.textPrimary, fontSize = bodyFontSize, lineHeight = bodyLineHeight, fontFamily = FontFamily.Serif, modifier = Modifier.padding(vertical = 2.dp))
                 }
             }
 
             if (note.detailedNotes.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = note.detailedNotes,
-                    color = theme.textSecondary,
-                    fontSize = bodyFontSize,
-                    lineHeight = bodyLineHeight,
-                    fontFamily = FontFamily.Serif
-                )
+                Text(note.detailedNotes, color = theme.textSecondary, fontSize = bodyFontSize, lineHeight = bodyLineHeight, fontFamily = FontFamily.Serif)
             }
 
             if (note.flashcards.isNotEmpty()) {
@@ -2562,22 +2818,13 @@ fun StudioNotebookCard(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = if (flipped) {
-                                "🧠 ANSWER (Tap to flip)"
-                            } else {
-                                "🧠 ACTIVE RECALL QUESTION (Tap to reveal)"
-                            },
+                            text = if (flipped) "🧠 ANSWER (Tap to flip)" else "🧠 ACTIVE RECALL QUESTION (Tap to reveal)",
                             color = accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (flipped) fc.answer else fc.question,
-                            color = theme.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = bodyFontSize
-                        )
+                        Text(if (flipped) fc.answer else fc.question, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = bodyFontSize)
                     }
                 }
             }
