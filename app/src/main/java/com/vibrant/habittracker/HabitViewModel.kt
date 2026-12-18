@@ -18,12 +18,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
-import kotlin.random.Random
 
 class HabitTrackerViewModel : ViewModel() {
 
-    // Core Data Collections (Hourly tracking cleanly removed)
+    // Core Data Collections
     val habits = mutableStateListOf<Habit>()
     val todos = mutableStateListOf<TodoTask>()
     val goals = mutableStateListOf<GoalItem>()
@@ -32,12 +32,16 @@ class HabitTrackerViewModel : ViewModel() {
     val claimedQuestKeys = mutableStateListOf<String>()
     val unlockedTrophyIds = mutableStateListOf<String>()
 
-    // Shadow Boss Arena State & Hit Feedback Signals
-    val bossArenaState = mutableStateOf(BossArenaState())
-    val lastStrikeSignal = mutableIntStateOf(0)
-    val lastStrikeDamage = mutableIntStateOf(0)
-    val lastStrikeWasCrit = mutableStateOf(false)
-    val strikesUnleashedToday = mutableIntStateOf(0)
+    // Execution Engine State (Top 3 Contract, Ignition, Obstacles, If-Then Playbook)
+    val topThreeDate = mutableStateOf(LocalDate.now().toString())
+    val topThreeKeys = mutableStateListOf<String>()
+    val frictionLogs = mutableStateListOf<FrictionLog>()
+    val ifThenRules = mutableStateListOf<IfThenRule>()
+    val ignitionCompletionsTotal = mutableIntStateOf(0)
+    val ignitionCompletionsToday = mutableIntStateOf(0)
+    val perfectTopThreeDays = mutableIntStateOf(0)
+    val ignitionState = mutableStateOf(IgnitionSessionState())
+    private var ignitionJob: Job? = null
 
     // Filters & Display Settings
     val selectedTimeOfDay = mutableStateOf(TimeOfDay.ALL)
@@ -52,7 +56,7 @@ class HabitTrackerViewModel : ViewModel() {
 
     // Earned XP, Level & Progression (Zero Manual Shortcuts)
     val userXp = mutableIntStateOf(420)
-    val streakShields = mutableIntStateOf(2)
+    val streakShields = mutableIntStateOf(3)
     val customHeroQuote = mutableStateOf<String?>(null)
 
     val userLevel: Int
@@ -78,7 +82,7 @@ class HabitTrackerViewModel : ViewModel() {
             vitality = 50,
             activeStreakBonus = 5,
             comboMultiplier = 1.0f,
-            heroSpeechBubble = "“No shortcuts. Every earned rep refines the armor.”",
+            heroSpeechBubble = "“Start with 2 minutes. Motion creates motivation.”",
             nextUpgradeRequirementText = "Next armor tier at 900 XP or 7d streak"
         )
     )
@@ -90,6 +94,10 @@ class HabitTrackerViewModel : ViewModel() {
         )
     )
 
+    val cachedRecommendedAction = mutableStateOf<RecommendedAction?>(null)
+    val cachedTopThreeSlots = mutableStateOf<List<TopThreeSlot>>(emptyList())
+    val cachedRescuableHabits = mutableStateOf<List<Habit>>(emptyList())
+    val cachedTopBlocker = mutableStateOf<Pair<ObstacleType, Int>?>(null)
     val cachedTodayScore = mutableIntStateOf(70)
     val cachedDailyQuests = mutableStateOf<List<DailyQuestStatus>>(emptyList())
     val notificationHealth = mutableStateOf(
@@ -100,7 +108,7 @@ class HabitTrackerViewModel : ViewModel() {
             scheduledRemindersCount = 0
         )
     )
-    val storageHealthText = mutableStateOf("Atomic File Vault Active")
+    val storageHealthText = mutableStateOf("Atomic File Vault v9 Active")
 
     // Focus Timer State
     val activeFocusTitle = mutableStateOf("Deep Focus Session")
@@ -125,121 +133,464 @@ class HabitTrackerViewModel : ViewModel() {
     private var persistJob: Job? = null
     private var isInitialized = false
 
-    private val studioMotivationalPrinciples = listOf(
-        "“No shortcuts exist in mastery—only the work you finish today.”",
-        "“Every completed habit charges a strike against procrastination.”",
-        "“Protect your focus blocks as fiercely as your long-term goals.”",
-        "“Deadlines don't move for hesitation. Log one focused session now.”",
-        "“Calm focus beats frantic energy. Breathe, lock in, and execute.”",
-        "“Quiet consistency outperforms loud bursts of motivation every week.”"
+    private val executionCoachLines = listOf(
+        "“Don't negotiate with a 45-minute task—just launch a 2-Minute Ignition.”",
+        "“On low-energy days, a 2-Minute Mini-Win beats a zero day every time.”",
+        "“Win your Top 3 Non-Negotiables first. Everything else is a bonus.”",
+        "“Motivation arrives after you start, never before. Tap Ignite.”",
+        "“Never miss twice—deploy a Streak Shield or shrink the step today.”",
+        "“Design your environment so starting takes less than 20 seconds.”"
     )
 
     // ========================================================================
-    // 1. BOSS ARENA COMBAT, LOOT CHESTS & TROPHY ENGINE
+    // 1. EXECUTION ENGINE: 2-MINUTE IGNITION, TOP-3 CONTRACT, MINI-WINS & RESCUE
     // ========================================================================
-    private fun grantStrikeCharges(amount: Int) {
-        if (amount <= 0) return
-        val cur = bossArenaState.value
-        bossArenaState.value = cur.copy(
-            strikeCharges = (cur.strikeCharges + amount).coerceAtMost(25)
+    fun startIgnitionSprint(
+        context: Context,
+        targetId: String?,
+        isHabit: Boolean,
+        title: String,
+        tinyStepHint: String
+    ) {
+        ignitionJob?.cancel()
+        val hint = tinyStepHint.trim().ifBlank {
+            "Just start for 120 seconds—open what you need and do the very first rep."
+        }
+        ignitionState.value = IgnitionSessionState(
+            isActive = true,
+            targetId = targetId,
+            isHabit = isHabit,
+            title = title,
+            tinyStepHint = hint,
+            remainingSeconds = 120,
+            totalSeconds = 120,
+            isCompletedTwoMin = false
         )
+        CelebrationSoundEngine.playIgnitionStartSound(context)
+
+        ignitionJob = viewModelScope.launch {
+            while (ignitionState.value.isActive && ignitionState.value.remainingSeconds > 0) {
+                delay(1000L)
+                val cur = ignitionState.value
+                if (!cur.isActive) break
+                val nextRem = (cur.remainingSeconds - 1).coerceAtLeast(0)
+                if (nextRem == 0) {
+                    ignitionState.value = cur.copy(
+                        remainingSeconds = 0,
+                        isCompletedTwoMin = true
+                    )
+                    ignitionCompletionsTotal.intValue += 1
+                    ignitionCompletionsToday.intValue += 1
+                    CelebrationSoundEngine.playIgnitionCompleteSound(context)
+                    refreshCachedMetrics()
+                    persistStateAsync(context)
+                } else {
+                    ignitionState.value = cur.copy(remainingSeconds = nextRem)
+                }
+            }
+        }
     }
 
-    fun unleashBossStrike(context: Context) {
-        val current = bossArenaState.value
-        if (current.strikeCharges <= 0) {
-            Toast.makeText(
-                context,
-                "Complete a Habit, Mission, or Goal session to earn Strike Charges!",
-                Toast.LENGTH_SHORT
-            ).show()
+    fun cancelIgnition() {
+        ignitionJob?.cancel()
+        ignitionState.value = IgnitionSessionState(isActive = false)
+    }
+
+    fun completeTargetFromIgnition(context: Context, asMiniWin: Boolean = false) {
+        val state = ignitionState.value
+        val targetId = state.targetId
+        val wasFinishedTwoMin = state.isCompletedTwoMin
+        ignitionJob?.cancel()
+        ignitionState.value = IgnitionSessionState(isActive = false)
+
+        if (!wasFinishedTwoMin) {
+            ignitionCompletionsTotal.intValue += 1
+            ignitionCompletionsToday.intValue += 1
+        }
+
+        if (targetId == null) {
+            awardXpAndCelebrate(
+                context = context,
+                title = "🚀 2-Min Ignition Complete!",
+                subtitle = "You broke resistance and started \"${state.title}\"!",
+                xpEarned = 30
+            )
             return
         }
 
-        val stats = cachedCharacterStats.value
-        val isCrit = Random.nextFloat() < 0.30f
-        val baseDamage = 55 + (stats.level * 9) + (stats.combatPower / 45)
-        val comboBoosted = (baseDamage * stats.comboMultiplier).toInt()
-        val damage = if (isCrit) (comboBoosted * 1.65f).toInt() else comboBoosted
-
-        val remainingHp = current.bossCurrentHp - damage
-        val defeated = remainingHp <= 0
-
-        lastStrikeDamage.intValue = damage
-        lastStrikeWasCrit.value = isCrit
-        lastStrikeSignal.intValue += 1
-        strikesUnleashedToday.intValue += 1
-
-        if (defeated) {
-            val nextLevel = current.bossLevel + 1
-            val nextMaxHp = 300 + ((nextLevel - 1) * 140)
-            val defeatedName = current.archetype.title
-
-            bossArenaState.value = current.copy(
-                bossLevel = nextLevel,
-                bossCurrentHp = nextMaxHp,
-                bossMaxHp = nextMaxHp,
-                strikeCharges = current.strikeCharges - 1,
-                pendingLootChests = current.pendingLootChests + 1,
-                bossesDefeated = current.bossesDefeated + 1,
-                totalDamageDealt = current.totalDamageDealt + damage
-            )
-
-            evaluateAndUnlockTrophies()
-            CelebrationSoundEngine.playBossStrikeSound(
-                context = context,
-                isCritical = isCrit,
-                isBossDefeated = true
-            )
-            awardXpAndCelebrate(
-                context = context,
-                title = "🏆 $defeatedName VANQUISHED!",
-                subtitle = "Loot Chest unlocked! Open it in the Arena for bonus rewards.",
-                xpEarned = 110,
-                playDefaultSound = false
-            )
+        if (state.isHabit) {
+            val habit = habits.find { it.id == targetId }
+            if (habit != null) {
+                if (asMiniWin) {
+                    completeHabitMiniWin(context, habit, LocalDate.now())
+                } else if (!habit.isFullCompletedOn(LocalDate.now())) {
+                    toggleOrStepHabit(context, habit, LocalDate.now())
+                } else {
+                    refreshCachedMetrics()
+                    persistStateAsync(context)
+                }
+            }
         } else {
-            bossArenaState.value = current.copy(
-                bossCurrentHp = remainingHp,
-                strikeCharges = current.strikeCharges - 1,
-                totalDamageDealt = current.totalDamageDealt + damage
-            )
-            evaluateAndUnlockTrophies()
-            refreshCachedMetrics()
-            CelebrationSoundEngine.playBossStrikeSound(
-                context = context,
-                isCritical = isCrit,
-                isBossDefeated = false
-            )
-            persistStateAsync(context)
+            val task = todos.find { it.id == targetId }
+            if (task != null && !task.isCompleted) {
+                toggleTodo(context, task)
+            } else {
+                refreshCachedMetrics()
+                persistStateAsync(context)
+            }
         }
     }
 
-    fun openLootChest(context: Context) {
-        val current = bossArenaState.value
-        if (current.pendingLootChests <= 0) return
-
-        val bonusXp = 95 + (current.bossLevel * 15)
-        bossArenaState.value = current.copy(
-            pendingLootChests = current.pendingLootChests - 1,
-            strikeCharges = current.strikeCharges + 1
+    fun rollIgnitionIntoFocus(context: Context, minutes: Int = 15) {
+        val state = ignitionState.value
+        ignitionJob?.cancel()
+        ignitionState.value = IgnitionSessionState(isActive = false)
+        startFocusTimer(
+            context = context,
+            title = "🚀 ${state.title}",
+            minutes = minutes,
+            habitId = if (state.isHabit) state.targetId else null
         )
-        streakShields.intValue += 1
+    }
 
-        CelebrationSoundEngine.playLootChestSound(context)
+    fun completeHabitMiniWin(
+        context: Context,
+        habit: Habit,
+        date: LocalDate = selectedDate.value
+    ) {
+        val index = habits.indexOfFirst { it.id == habit.id }
+        if (index == -1) return
+        val key = date.toString()
+        val updatedMiniDates = habit.miniWinDates.toMutableSet()
+        val alreadyMini = updatedMiniDates.contains(key)
+
+        if (alreadyMini) {
+            updatedMiniDates.remove(key)
+            habits[index] = habit.copy(miniWinDates = updatedMiniDates)
+            refreshCachedMetrics()
+            persistStateAsync(context)
+            return
+        }
+
+        updatedMiniDates.add(key)
+        val updated = habit.copy(miniWinDates = updatedMiniDates)
+        habits[index] = updated
+        checkTopThreeCompletionBonus(context)
+        refreshCachedMetrics()
+
+        CelebrationSoundEngine.playMiniWinSound(context)
+        val miniDesc = updated.miniVersion.ifBlank { "2-Minute minimum rep" }
         awardXpAndCelebrate(
             context = context,
-            title = "🎁 VICTORY CHEST OPENED!",
-            subtitle = "+$bonusXp XP • +1 Streak Shield • +1 Bonus Strike Charge",
-            xpEarned = bonusXp,
+            title = "⚡ Mini-Win Logged!",
+            subtitle = "${updated.title} ($miniDesc) • 🔥 ${updated.currentStreak()}-day streak protected!",
+            xpEarned = 20,
             playDefaultSound = false
         )
     }
 
+    fun rescueHabitStreak(context: Context, habit: Habit) {
+        if (streakShields.intValue <= 0) {
+            Toast.makeText(
+                context,
+                "No Streak Shields left—earn shields by completing Daily Quests or leveling up!",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val index = habits.indexOfFirst { it.id == habit.id }
+        if (index == -1) return
+
+        val yesterdayKey = LocalDate.now().minusDays(1).toString()
+        val updatedMiniDates = habit.miniWinDates + yesterdayKey
+        habits[index] = habit.copy(miniWinDates = updatedMiniDates)
+        streakShields.intValue = (streakShields.intValue - 1).coerceAtLeast(0)
+        refreshCachedMetrics()
+
+        CelebrationSoundEngine.playStreakRescueSound(context)
+        awardXpAndCelebrate(
+            context = context,
+            title = "🛡️ STREAK RESCUED!",
+            subtitle = "${habit.emoji} ${habit.title} streak saved (${habits[index].currentStreak()}d unbroken)!",
+            xpEarned = 15,
+            playDefaultSound = false
+        )
+    }
+
+    // --- TODAY'S TOP 3 NON-NEGOTIABLES CONTRACT ---
+    fun isPinnedTopThree(id: String, isHabit: Boolean): Boolean {
+        val key = if (isHabit) "H:$id" else "T:$id"
+        return topThreeKeys.contains(key)
+    }
+
+    fun toggleTopThreePin(context: Context, id: String, isHabit: Boolean) {
+        ensureTopThreeDateFresh()
+        val key = if (isHabit) "H:$id" else "T:$id"
+        if (topThreeKeys.contains(key)) {
+            topThreeKeys.remove(key)
+        } else {
+            if (topThreeKeys.size >= 3) {
+                Toast.makeText(
+                    context,
+                    "Top 3 Contract is full! Unpin one item first to keep laser focus.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            topThreeKeys.add(key)
+        }
+        refreshCachedMetrics()
+        persistStateAsync(context)
+    }
+
+    fun autoFillTopThree(context: Context) {
+        ensureTopThreeDateFresh()
+        val today = LocalDate.now()
+        topThreeKeys.clear()
+
+        // Pick top P1/P2 incomplete task first
+        val topTasks = todos
+            .filter { !it.isCompleted }
+            .sortedBy { it.priority.ordinal }
+            .take(1)
+        topTasks.forEach { topThreeKeys.add("T:${it.id}") }
+
+        // Pick up to 2 highest-impact incomplete habits (prioritizing active streaks)
+        val topHabits = habits
+            .filter { !it.isCompletedOn(today) }
+            .sortedByDescending { it.currentStreak(today) }
+            .take(3 - topThreeKeys.size)
+        topHabits.forEach { topThreeKeys.add("H:${it.id}") }
+
+        // Backfill with remaining tasks if still under 3
+        if (topThreeKeys.size < 3) {
+            todos.filter { !it.isCompleted && !topThreeKeys.contains("T:${it.id}") }
+                .take(3 - topThreeKeys.size)
+                .forEach { topThreeKeys.add("T:${it.id}") }
+        }
+
+        refreshCachedMetrics()
+        persistStateAsync(context)
+        Toast.makeText(context, "📌 Today's Top 3 Non-Negotiables locked in!", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun ensureTopThreeDateFresh() {
+        val todayStr = LocalDate.now().toString()
+        if (topThreeDate.value != todayStr) {
+            topThreeDate.value = todayStr
+            topThreeKeys.clear()
+        }
+    }
+
+    private fun checkTopThreeCompletionBonus(context: Context) {
+        val slots = computeTopThreeSlots()
+        val todayBonusKey = "${LocalDate.now()}_top3_bonus"
+        if (slots.size == 3 && slots.all { it.isDone } && !claimedQuestKeys.contains(todayBonusKey)) {
+            claimedQuestKeys.add(todayBonusKey)
+            perfectTopThreeDays.intValue += 1
+            streakShields.intValue += 1
+            userXp.intValue += 75
+            Toast.makeText(
+                context,
+                "🏆 TOP 3 NON-NEGOTIABLES CLEARED! +75 Bonus XP & +1 Shield!",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    // --- OBSTACLE DIAGNOSTIC & IF-THEN PLAYBOOK ---
+    fun logObstacleFriction(
+        context: Context,
+        itemTitle: String,
+        obstacle: ObstacleType,
+        note: String = ""
+    ) {
+        frictionLogs.add(
+            0,
+            FrictionLog(
+                itemTitle = itemTitle.ifBlank { "General Focus" },
+                obstacle = obstacle,
+                note = note.trim()
+            )
+        )
+        refreshCachedMetrics()
+        persistStateAsync(context)
+        Toast.makeText(
+            context,
+            "${obstacle.emoji} Logged! Tip: ${obstacle.counterStrategy}",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    fun addIfThenRule(context: Context, ifTrigger: String, thenAction: String) {
+        val cleanIf = ifTrigger.trim()
+        val cleanThen = thenAction.trim()
+        if (cleanIf.isEmpty() || cleanThen.isEmpty()) return
+        ifThenRules.add(0, IfThenRule(ifTrigger = cleanIf, thenAction = cleanThen))
+        refreshCachedMetrics()
+        persistStateAsync(context)
+    }
+
+    fun triggerIfThenRule(context: Context, ruleId: String) {
+        val idx = ifThenRules.indexOfFirst { it.id == ruleId }
+        if (idx == -1) return
+        val rule = ifThenRules[idx]
+        ifThenRules[idx] = rule.copy(timesTriggered = rule.timesTriggered + 1)
+        refreshCachedMetrics()
+        CelebrationSoundEngine.playMiniWinSound(context)
+        awardXpAndCelebrate(
+            context = context,
+            title = "🧭 Playbook Executed!",
+            subtitle = "Followed your If-Then rule (${rule.timesTriggered + 1}x total)",
+            xpEarned = 15,
+            playDefaultSound = false
+        )
+    }
+
+    fun deleteIfThenRule(context: Context, ruleId: String) {
+        ifThenRules.removeAll { it.id == ruleId }
+        refreshCachedMetrics()
+        persistStateAsync(context)
+    }
+
+    // ========================================================================
+    // 2. SMART AUTOPILOT & CACHED METRICS COMPUTATION
+    // ========================================================================
+    private fun computeTopThreeSlots(): List<TopThreeSlot> {
+        ensureTopThreeDateFresh()
+        val today = LocalDate.now()
+        val slots = mutableListOf<TopThreeSlot>()
+
+        topThreeKeys.forEach { key ->
+            if (key.startsWith("H:")) {
+                val id = key.removePrefix("H:")
+                habits.find { it.id == id }?.let { h ->
+                    slots.add(
+                        TopThreeSlot(
+                            id = h.id,
+                            title = h.title,
+                            emoji = h.emoji,
+                            isHabit = true,
+                            isDone = h.isCompletedOn(today),
+                            accentHex = h.colorHex
+                        )
+                    )
+                }
+            } else if (key.startsWith("T:")) {
+                val id = key.removePrefix("T:")
+                todos.find { it.id == id }?.let { t ->
+                    slots.add(
+                        TopThreeSlot(
+                            id = t.id,
+                            title = t.title,
+                            emoji = "🎯",
+                            isHabit = false,
+                            isDone = t.isCompleted,
+                            accentHex = t.priority.colorHex
+                        )
+                    )
+                }
+            }
+        }
+        return slots
+    }
+
+    private fun computeRecommendedAction(topSlots: List<TopThreeSlot>): RecommendedAction? {
+        val today = LocalDate.now()
+        val hour = LocalTime.now().hour
+        val currentBucket = when (hour) {
+            in 5..11 -> TimeOfDay.MORNING
+            in 12..16 -> TimeOfDay.AFTERNOON
+            else -> TimeOfDay.EVENING
+        }
+
+        // 1. First unfinished item in Today's Top 3 Contract
+        val pendingTop3 = topSlots.firstOrNull { !it.isDone }
+        if (pendingTop3 != null) {
+            val miniHint = if (pendingTop3.isHabit) {
+                habits.find { it.id == pendingTop3.id }?.miniVersion.orEmpty()
+            } else {
+                todos.find { it.id == pendingTop3.id }?.nextTinyStep.orEmpty()
+            }
+            return RecommendedAction(
+                id = pendingTop3.id,
+                title = pendingTop3.title,
+                subtitle = miniHint.ifBlank { "Part of Today's Top 3 Contract — start with 2 minutes." },
+                emoji = pendingTop3.emoji,
+                isHabit = pendingTop3.isHabit,
+                reasonBadge = "TOP 3 PRIORITY",
+                accentHex = pendingTop3.accentHex,
+                miniVersion = miniHint
+            )
+        }
+
+        // 2. Habit with an active streak >= 3 at risk today
+        val streakAtRisk = habits
+            .filter { !it.isCompletedOn(today) && it.currentStreak(today) >= 3 }
+            .maxByOrNull { it.currentStreak(today) }
+        if (streakAtRisk != null) {
+            return RecommendedAction(
+                id = streakAtRisk.id,
+                title = streakAtRisk.title,
+                subtitle = "Protect your 🔥 ${streakAtRisk.currentStreak(today)}-day streak — full or 2-Min Mini-Win!",
+                emoji = streakAtRisk.emoji,
+                isHabit = true,
+                reasonBadge = "PROTECT ${streakAtRisk.currentStreak(today)}D STREAK",
+                accentHex = streakAtRisk.colorHex,
+                miniVersion = streakAtRisk.miniVersion
+            )
+        }
+
+        // 3. Habit matching the current time of day
+        val timeMatchedHabit = habits.firstOrNull { !it.isCompletedOn(today) && it.timeOfDay == currentBucket }
+        if (timeMatchedHabit != null) {
+            return RecommendedAction(
+                id = timeMatchedHabit.id,
+                title = timeMatchedHabit.title,
+                subtitle = timeMatchedHabit.miniVersion.ifBlank { "Ideal for your ${currentBucket.label.lowercase()} routine." },
+                emoji = timeMatchedHabit.emoji,
+                isHabit = true,
+                reasonBadge = "${currentBucket.icon} ${currentBucket.label.uppercase()} ROUTINE",
+                accentHex = timeMatchedHabit.colorHex,
+                miniVersion = timeMatchedHabit.miniVersion
+            )
+        }
+
+        // 4. Highest-priority pending mission
+        val topTask = todos.filter { !it.isCompleted }.minByOrNull { it.priority.ordinal }
+        if (topTask != null) {
+            return RecommendedAction(
+                id = topTask.id,
+                title = topTask.title,
+                subtitle = topTask.nextTinyStep.ifBlank { "Estimated ${topTask.estimatedMinutes}m — break inertia with a 2-Min Ignition." },
+                emoji = "🎯",
+                isHabit = false,
+                reasonBadge = "${topTask.priority.shortTag} MISSION",
+                accentHex = topTask.priority.colorHex,
+                miniVersion = topTask.nextTinyStep
+            )
+        }
+
+        // 5. Any remaining incomplete habit
+        val anyHabit = habits.firstOrNull { !it.isCompletedOn(today) }
+        if (anyHabit != null) {
+            return RecommendedAction(
+                id = anyHabit.id,
+                title = anyHabit.title,
+                subtitle = anyHabit.miniVersion.ifBlank { "Knock out one quick rep right now." },
+                emoji = anyHabit.emoji,
+                isHabit = true,
+                reasonBadge = "NEXT HABIT",
+                accentHex = anyHabit.colorHex,
+                miniVersion = anyHabit.miniVersion
+            )
+        }
+
+        return null
+    }
+
     private fun evaluateAndUnlockTrophies() {
-        val arena = bossArenaState.value
         val peakStreak = habits.maxOfOrNull { it.bestStreak() } ?: 0
-        val totalGoalSessions = goals.sumOf { it.dailyLogs.size }
         val totalMindEntries = journals.size + notes.size
         val stageNum = cachedCharacterStats.value.stage.stageNumber
 
@@ -249,21 +600,27 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
 
-        unlock(TrophyBadge.FIRST_BLOOD, arena.totalDamageDealt > 0)
-        unlock(TrophyBadge.BOSS_SLAYER, arena.bossesDefeated >= 1)
+        unlock(TrophyBadge.IGNITION_SPARK, ignitionCompletionsTotal.intValue >= 1)
+        unlock(TrophyBadge.PERFECT_TOP_THREE, perfectTopThreeDays.intValue >= 1)
         unlock(TrophyBadge.IRON_STREAK, peakStreak >= 7)
-        unlock(TrophyBadge.GOAL_ARCHITECT, totalGoalSessions >= 3)
+        unlock(TrophyBadge.OBSTACLE_BREAKER, ifThenRules.size >= 2 || frictionLogs.isNotEmpty())
         unlock(TrophyBadge.NIGHT_SENTINEL, stageNum >= 3)
         unlock(TrophyBadge.ZEN_MASTER, totalMindEntries >= 3)
     }
 
-    // ========================================================================
-    // 2. CACHED METRICS, AMBIENT SOUND & HEALTH CHECKS
-    // ========================================================================
     fun refreshCachedMetrics() {
+        val today = LocalDate.now()
+        val slots = computeTopThreeSlots()
+        cachedTopThreeSlots.value = slots
+        cachedRecommendedAction.value = computeRecommendedAction(slots)
+        cachedRescuableHabits.value = habits.filter { it.canRescueYesterdayStreak(today) }
+
+        val countsByObstacle = frictionLogs.groupingBy { it.obstacle }.eachCount()
+        cachedTopBlocker.value = countsByObstacle.maxByOrNull { it.value }?.let { it.key to it.value }
+
         cachedCharacterStats.value = computeCharacterStats()
         evaluateAndUnlockTrophies()
-        cachedTodayScore.intValue = getDailyProductivityScore(LocalDate.now())
+        cachedTodayScore.intValue = getDailyProductivityScore(today)
         cachedDailyQuests.value = computeDailyQuests()
         cachedBrainSnapshot.value = BrainMoodCalculator.evaluate(
             habits = habits,
@@ -289,7 +646,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     fun triggerNewHeroMotivation(context: Context) {
-        customHeroQuote.value = studioMotivationalPrinciples.random()
+        customHeroQuote.value = executionCoachLines.random()
         refreshCachedMetrics()
         CelebrationSoundEngine.playMotivationalReminderSound(context)
     }
@@ -303,11 +660,10 @@ class HabitTrackerViewModel : ViewModel() {
         if (quest.grantsShield) {
             streakShields.intValue += 1
         }
-        grantStrikeCharges(1)
         awardXpAndCelebrate(
             context = context,
             title = "${quest.emoji} Daily Quest Complete",
-            subtitle = "${quest.title} • +${quest.rewardXp} XP & +1 Strike Charge",
+            subtitle = "${quest.title} • +${quest.rewardXp} XP${if (quest.grantsShield) " & +1 Streak Shield" else ""}",
             xpEarned = quest.rewardXp
         )
     }
@@ -317,8 +673,8 @@ class HabitTrackerViewModel : ViewModel() {
         val habitScore = if (habits.isEmpty()) 45 else ((habitsDone.toFloat() / habits.size) * 52f).toInt()
         val taskScore = (todos.count { it.isCompleted } * 8).coerceAtMost(28)
         val goalBonus = if (goals.any { it.workedToday(date) }) 14 else 0
-        val arenaBonus = if (strikesUnleashedToday.intValue > 0) 6 else 0
-        return (habitScore + taskScore + goalBonus + arenaBonus).coerceIn(0, 100)
+        val ignitionBonus = if (ignitionCompletionsToday.intValue > 0) 6 else 0
+        return (habitScore + taskScore + goalBonus + ignitionBonus).coerceIn(0, 100)
     }
 
     // ========================================================================
@@ -401,18 +757,16 @@ class HabitTrackerViewModel : ViewModel() {
             dailyLogs = listOf(newLog) + currentGoal.dailyLogs
         )
         goals[idx] = updatedGoal
-
-        val justFinished = !wasDone && updatedGoal.isCompleted
-        grantStrikeCharges(if (justFinished) 3 else 2)
         refreshCachedMetrics()
 
+        val justFinished = !wasDone && updatedGoal.isCompleted
         awardXpAndCelebrate(
             context = context,
             title = if (justFinished) "🏆 GOAL ACHIEVED!" else "${updatedGoal.emoji} Goal Work Logged",
             subtitle = if (justFinished) {
-                "\"${updatedGoal.title}\" 100% completed • +3 Strike Charges!"
+                "\"${updatedGoal.title}\" 100% completed!"
             } else {
-                "+${progressDelta.cleanStr()} ${updatedGoal.unit} • +2 Strike Charges!"
+                "+${progressDelta.cleanStr()} ${updatedGoal.unit} • ${updatedGoal.progressPercent}% complete"
             },
             xpEarned = if (justFinished) 120 else 40
         )
@@ -444,12 +798,43 @@ class HabitTrackerViewModel : ViewModel() {
         val today = LocalDate.now()
         val todayStr = today.toString()
         val habitsDoneToday = habits.count { it.isCompletedOn(today) }
-        val tasksDoneToday = todos.count {
-            it.isCompleted && (it.lastCompletedDate == todayStr || it.date == todayStr)
-        }
+        val topThreeDone = cachedTopThreeSlots.value.count { it.isDone }
         val goalLogsToday = goals.sumOf { g -> g.dailyLogs.count { it.date == todayStr } }
 
         return listOf(
+            DailyQuestStatus(
+                id = "q_ignite",
+                title = "Momentum Starter",
+                description = "Run 1 two-minute Ignition sprint",
+                emoji = "🚀",
+                current = ignitionCompletionsToday.intValue,
+                target = 1,
+                rewardXp = 45,
+                grantsShield = false,
+                isClaimed = claimedQuestKeys.contains("${todayStr}_q_ignite")
+            ),
+            DailyQuestStatus(
+                id = "q_top3",
+                title = "Top-3 Closer",
+                description = "Finish 2 Top-3 Non-Negotiables",
+                emoji = "📌",
+                current = topThreeDone,
+                target = 2,
+                rewardXp = 60,
+                grantsShield = true,
+                isClaimed = claimedQuestKeys.contains("${todayStr}_q_top3")
+            ),
+            DailyQuestStatus(
+                id = "q_habits",
+                title = "Habit Striker",
+                description = "Complete 2 habits (Full or Mini-Win)",
+                emoji = "⚡",
+                current = habitsDoneToday,
+                target = 2,
+                rewardXp = 50,
+                grantsShield = false,
+                isClaimed = claimedQuestKeys.contains("${todayStr}_q_habits")
+            ),
             DailyQuestStatus(
                 id = "q_goal",
                 title = "Goal Builder",
@@ -460,39 +845,6 @@ class HabitTrackerViewModel : ViewModel() {
                 rewardXp = 55,
                 grantsShield = false,
                 isClaimed = claimedQuestKeys.contains("${todayStr}_q_goal")
-            ),
-            DailyQuestStatus(
-                id = "q_habits",
-                title = "Habit Striker",
-                description = "Complete 2 habits today",
-                emoji = "⚡",
-                current = habitsDoneToday,
-                target = 2,
-                rewardXp = 50,
-                grantsShield = false,
-                isClaimed = claimedQuestKeys.contains("${todayStr}_q_habits")
-            ),
-            DailyQuestStatus(
-                id = "q_tasks",
-                title = "Mission Executor",
-                description = "Finish 1 priority task",
-                emoji = "✅",
-                current = tasksDoneToday,
-                target = 1,
-                rewardXp = 40,
-                grantsShield = false,
-                isClaimed = claimedQuestKeys.contains("${todayStr}_q_tasks")
-            ),
-            DailyQuestStatus(
-                id = "q_arena",
-                title = "Shadow Striker",
-                description = "Unleash 1 Boss Arena Strike",
-                emoji = "⚔️",
-                current = strikesUnleashedToday.intValue,
-                target = 1,
-                rewardXp = 55,
-                grantsShield = true,
-                isClaimed = claimedQuestKeys.contains("${todayStr}_q_arena")
             )
         )
     }
@@ -516,7 +868,6 @@ class HabitTrackerViewModel : ViewModel() {
         val goalsWorkedToday = goals.count { it.workedToday(today) }
         val totalGoalWorkSessions = goals.sumOf { it.dailyLogs.size }
         val goalsCompleted = goals.count { it.isCompleted }
-        val bossesSlain = bossArenaState.value.bossesDefeated
 
         val combo = when {
             habitsDoneToday + goalsWorkedToday >= 4 -> 2.0f
@@ -555,16 +906,17 @@ class HabitTrackerViewModel : ViewModel() {
 
         val strLogs = habits
             .filter { it.category.contains("Fitness", true) || it.category.contains("Health", true) }
-            .sumOf { it.logs.size } + (bossesSlain * 6)
+            .sumOf { it.logs.size + it.miniWinDates.size }
 
         val intLogs = habits
             .filter { it.category.contains("Career", true) || it.category.contains("Growth", true) }
-            .sumOf { it.logs.size } + (notes.size * 4) + (totalGoalWorkSessions * 3)
+            .sumOf { it.logs.size + it.miniWinDates.size } + (notes.size * 4) + (totalGoalWorkSessions * 3)
 
         val wilLogs = totalStreakSum * 3 +
             todos.count { it.isCompleted } * 3 +
             goalsCompleted * 15 +
-            bossesSlain * 8
+            ignitionCompletionsTotal.intValue * 4 +
+            perfectTopThreeDays.intValue * 10
 
         val vitLogs = journals.size * 4 + habits.size * 3
 
@@ -574,18 +926,16 @@ class HabitTrackerViewModel : ViewModel() {
         val vit = (25 + vitLogs * 2 + lvl * 3).coerceAtLeast(10)
         val power = ((str + intStat + wil + vit) * 3 + xp).coerceAtLeast(100)
 
-        val charges = bossArenaState.value.strikeCharges
+        val nextRec = cachedRecommendedAction.value
         val dynamicBubble = customHeroQuote.value ?: when {
-            bossArenaState.value.pendingLootChests > 0 ->
-                "“Victory Chest waiting in the Arena! Open it to claim your earned spoils.”"
-            charges >= 2 ->
-                "“$charges Strike Charges ready! Enter the Boss Arena and shatter the ${bossArenaState.value.archetype.title}.”"
-            goalsWorkedToday > 0 ->
-                "“Goal work verified today. Your ${currentStage.suitName} is forging stronger step by step.”"
+            cachedRescuableHabits.value.isNotEmpty() && streakShields.intValue > 0 ->
+                "“A streak can be rescued in the Execute tab! Deploy a Streak Shield to keep it unbroken.”"
+            nextRec != null ->
+                "“Focus on one thing right now: ${nextRec.title}. Launch a 2-Min Ignition in Execute.”"
             combo >= 1.5f ->
-                "“${combo}x execution combo active. Pure discipline—no shortcuts.”"
+                "“${combo}x momentum active. Every habit and Top-3 win upgrades your ${currentStage.suitName}.”"
             else ->
-                "“${currentStage.title} standing by. Complete habits, missions & goal sessions to unlock ${nextStage?.title ?: "mastery"}.”"
+                "“All caught up! Your ${currentStage.title} armor is thriving today.”"
         }
 
         return AlphaCharacterStats(
@@ -663,9 +1013,8 @@ class HabitTrackerViewModel : ViewModel() {
             restoreFromJsonString(savedJson)
             isInitialized = true
             checkAndAutoRenewDailyTasks(appContext, forceRenewForTesting = false)
-            if (goals.isEmpty()) {
-                seedStarterGoals()
-            }
+            if (goals.isEmpty()) seedStarterGoals()
+            if (ifThenRules.isEmpty()) seedStarterIfThenRules()
         } else if (!isInitialized) {
             isInitialized = true
             seedStarterTemplates()
@@ -686,8 +1035,13 @@ class HabitTrackerViewModel : ViewModel() {
         val snapshotXp = userXp.intValue
         val snapshotShields = streakShields.intValue
         val snapshotQuests = claimedQuestKeys.toSet()
-        val snapshotArena = bossArenaState.value
         val snapshotTrophies = unlockedTrophyIds.toSet()
+        val snapshotTopDate = topThreeDate.value
+        val snapshotTopKeys = topThreeKeys.toList()
+        val snapshotIgnitions = ignitionCompletionsTotal.intValue
+        val snapshotPerfectTop3 = perfectTopThreeDays.intValue
+        val snapshotFriction = frictionLogs.toList()
+        val snapshotRules = ifThenRules.toList()
         val snapshotEmail = connectedGoogleEmail.value
         val snapshotAuto = autoCloudSync.value
         val snapshotTheme = readingTheme.value
@@ -707,8 +1061,13 @@ class HabitTrackerViewModel : ViewModel() {
                 xp = snapshotXp,
                 streakShields = snapshotShields,
                 claimedQuests = snapshotQuests,
-                bossArena = snapshotArena,
                 unlockedTrophyIds = snapshotTrophies,
+                topThreeDate = snapshotTopDate,
+                topThreeKeys = snapshotTopKeys,
+                ignitionCompletionsTotal = snapshotIgnitions,
+                perfectTopThreeDays = snapshotPerfectTop3,
+                frictionLogs = snapshotFriction,
+                ifThenRules = snapshotRules,
                 googleEmail = snapshotEmail,
                 autoBackup = snapshotAuto,
                 readingTheme = snapshotTheme,
@@ -731,8 +1090,13 @@ class HabitTrackerViewModel : ViewModel() {
             xp = userXp.intValue,
             streakShields = streakShields.intValue,
             claimedQuests = claimedQuestKeys.toSet(),
-            bossArena = bossArenaState.value,
             unlockedTrophyIds = unlockedTrophyIds.toSet(),
+            topThreeDate = topThreeDate.value,
+            topThreeKeys = topThreeKeys.toList(),
+            ignitionCompletionsTotal = ignitionCompletionsTotal.intValue,
+            perfectTopThreeDays = perfectTopThreeDays.intValue,
+            frictionLogs = frictionLogs.toList(),
+            ifThenRules = ifThenRules.toList(),
             googleEmail = connectedGoogleEmail.value,
             autoBackup = autoCloudSync.value,
             readingTheme = readingTheme.value,
@@ -752,7 +1116,15 @@ class HabitTrackerViewModel : ViewModel() {
         return try {
             val root = JSONObject(jsonStr)
             userXp.intValue = root.optInt("xp", 420)
-            streakShields.intValue = root.optInt("streakShields", 2)
+            streakShields.intValue = root.optInt("streakShields", 3)
+            ignitionCompletionsTotal.intValue = root.optInt("ignitionCompletionsTotal", 0)
+            perfectTopThreeDays.intValue = root.optInt("perfectTopThreeDays", 0)
+            topThreeDate.value = root.optString("topThreeDate", LocalDate.now().toString())
+
+            topThreeKeys.clear()
+            root.optJSONArray("topThreeKeys")?.let { arr ->
+                for (i in 0 until arr.length()) topThreeKeys.add(arr.optString(i))
+            }
 
             claimedQuestKeys.clear()
             root.optJSONArray("claimedQuests")?.let { arr ->
@@ -764,21 +1136,36 @@ class HabitTrackerViewModel : ViewModel() {
                 for (i in 0 until arr.length()) unlockedTrophyIds.add(arr.optString(i))
             }
 
-            val arenaObj = root.optJSONObject("bossArena")
-            if (arenaObj != null) {
-                val lvl = arenaObj.optInt("bossLevel", 1).coerceAtLeast(1)
-                val maxHp = arenaObj.optInt("bossMaxHp", 300).coerceAtLeast(100)
-                bossArenaState.value = BossArenaState(
-                    bossLevel = lvl,
-                    bossCurrentHp = arenaObj.optInt("bossCurrentHp", maxHp).coerceIn(1, maxHp),
-                    bossMaxHp = maxHp,
-                    strikeCharges = arenaObj.optInt("strikeCharges", 2).coerceAtLeast(0),
-                    pendingLootChests = arenaObj.optInt("pendingLootChests", 0).coerceAtLeast(0),
-                    bossesDefeated = arenaObj.optInt("bossesDefeated", 0).coerceAtLeast(0),
-                    totalDamageDealt = arenaObj.optInt("totalDamageDealt", 0).coerceAtLeast(0)
-                )
-            } else {
-                bossArenaState.value = BossArenaState()
+            frictionLogs.clear()
+            root.optJSONArray("frictionLogs")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    frictionLogs.add(
+                        FrictionLog(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            date = o.optString("date", LocalDate.now().toString()),
+                            itemTitle = o.optString("itemTitle", ""),
+                            obstacle = runCatching { ObstacleType.valueOf(o.optString("obstacle")) }
+                                .getOrDefault(ObstacleType.OVERWHELMED),
+                            note = o.optString("note", "")
+                        )
+                    )
+                }
+            }
+
+            ifThenRules.clear()
+            root.optJSONArray("ifThenRules")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    ifThenRules.add(
+                        IfThenRule(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            ifTrigger = o.optString("ifTrigger", ""),
+                            thenAction = o.optString("thenAction", ""),
+                            timesTriggered = o.optInt("timesTriggered", 0)
+                        )
+                    )
+                }
             }
 
             habits.clear()
@@ -790,6 +1177,10 @@ class HabitTrackerViewModel : ViewModel() {
                 logsObj?.keys()?.forEach { k ->
                     logsMap[k] = logsObj.optDouble(k, 0.0).toFloat()
                 }
+                val miniDates = mutableSetOf<String>()
+                o.optJSONArray("miniWinDates")?.let { arr ->
+                    for (k in 0 until arr.length()) miniDates.add(arr.optString(k))
+                }
                 habits.add(
                     Habit(
                         id = o.optString("id", UUID.randomUUID().toString()),
@@ -799,6 +1190,7 @@ class HabitTrackerViewModel : ViewModel() {
                         timeOfDay = runCatching { TimeOfDay.valueOf(o.optString("timeOfDay")) }
                             .getOrDefault(TimeOfDay.ANYTIME),
                         habitStackingCue = o.optString("habitStackingCue", ""),
+                        miniVersion = o.optString("miniVersion", ""),
                         type = runCatching { HabitType.valueOf(o.optString("type")) }
                             .getOrDefault(HabitType.CHECKLIST),
                         colorHex = o.optLong("colorHex", 0xFF34D399),
@@ -807,7 +1199,8 @@ class HabitTrackerViewModel : ViewModel() {
                         stepSize = o.optDouble("stepSize", 1.0).toFloat(),
                         reminderTime = o.optString("reminderTime", ""),
                         customSoundUri = o.optString("customSoundUri", ""),
-                        logs = logsMap
+                        logs = logsMap,
+                        miniWinDates = miniDates
                     )
                 )
             }
@@ -826,6 +1219,7 @@ class HabitTrackerViewModel : ViewModel() {
                     TodoTask(
                         id = o.optString("id", UUID.randomUUID().toString()),
                         title = o.optString("title"),
+                        nextTinyStep = o.optString("nextTinyStep", ""),
                         category = o.optString("category", "Personal"),
                         priority = runCatching { TodoPriority.valueOf(o.optString("priority")) }
                             .getOrDefault(TodoPriority.P2_HIGH),
@@ -1056,11 +1450,10 @@ class HabitTrackerViewModel : ViewModel() {
                         setHabitMeasurement(context, h, h.valueOn(LocalDate.now()) + mins)
                     }
                 }
-                grantStrikeCharges(2)
                 awardXpAndCelebrate(
                     context = context,
                     title = "⏱️ Focus Block Complete",
-                    subtitle = "${activeFocusTitle.value} • +2 Arena Strike Charges!",
+                    subtitle = "${activeFocusTitle.value} finished cleanly!",
                     xpEarned = 45,
                     customSoundUri = habitCustomSound
                 )
@@ -1075,14 +1468,17 @@ class HabitTrackerViewModel : ViewModel() {
         val key = date.toString()
         val currentVal = habit.logs[key] ?: 0f
         val updatedLogs = habit.logs.toMutableMap()
-        val wasDoneBefore = habit.isCompletedOn(date)
+        val updatedMiniDates = habit.miniWinDates.toMutableSet()
+        val wasDoneBefore = habit.isFullCompletedOn(date)
 
         when (habit.type) {
             HabitType.CHECKLIST -> {
                 if (currentVal >= habit.targetValue) {
                     updatedLogs.remove(key)
+                    updatedMiniDates.remove(key)
                 } else {
                     updatedLogs[key] = habit.targetValue
+                    updatedMiniDates.remove(key)
                 }
             }
             HabitType.MEASUREMENT, HabitType.FOCUS_TIMER -> {
@@ -1097,16 +1493,16 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
 
-        val updated = habit.copy(logs = updatedLogs)
+        val updated = habit.copy(logs = updatedLogs, miniWinDates = updatedMiniDates)
         habits[index] = updated
 
-        if (!wasDoneBefore && updated.isCompletedOn(date)) {
-            grantStrikeCharges(1)
+        if (!wasDoneBefore && updated.isFullCompletedOn(date)) {
+            checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "${updated.emoji} ${updated.title} Complete",
-                subtitle = "🔥 ${updated.currentStreak()}-day streak • +1 Arena Strike Charge!",
+                subtitle = "🔥 ${updated.currentStreak()}-day streak • Brain Mood boosted!",
                 xpEarned = 35,
                 customSoundUri = updated.customSoundUri
             )
@@ -1124,7 +1520,7 @@ class HabitTrackerViewModel : ViewModel() {
     ) {
         val index = habits.indexOfFirst { it.id == habit.id }
         if (index == -1) return
-        val wasDone = habit.isCompletedOn(date)
+        val wasDone = habit.isFullCompletedOn(date)
         val updatedLogs = habit.logs.toMutableMap()
 
         if (newAmount <= 0f) {
@@ -1136,13 +1532,13 @@ class HabitTrackerViewModel : ViewModel() {
         val updated = habit.copy(logs = updatedLogs)
         habits[index] = updated
 
-        if (!wasDone && updated.isCompletedOn(date)) {
-            grantStrikeCharges(1)
+        if (!wasDone && updated.isFullCompletedOn(date)) {
+            checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "${updated.emoji} Target Reached",
-                subtitle = "$newAmount ${updated.unit} logged • +1 Arena Strike Charge!",
+                subtitle = "$newAmount ${updated.unit} logged for ${updated.title}!",
                 xpEarned = 35,
                 customSoundUri = updated.customSoundUri
             )
@@ -1160,6 +1556,7 @@ class HabitTrackerViewModel : ViewModel() {
         category: String,
         timeOfDay: TimeOfDay,
         cue: String,
+        miniVersion: String,
         type: HabitType,
         colorHex: Long,
         targetValue: Float,
@@ -1190,6 +1587,7 @@ class HabitTrackerViewModel : ViewModel() {
                     category = category.ifBlank { "Growth" },
                     timeOfDay = timeOfDay,
                     habitStackingCue = cue.trim(),
+                    miniVersion = miniVersion.trim(),
                     type = type,
                     colorHex = colorHex,
                     targetValue = targetValue.coerceAtLeast(0.1f),
@@ -1221,6 +1619,7 @@ class HabitTrackerViewModel : ViewModel() {
             category = category.ifBlank { "Growth" },
             timeOfDay = timeOfDay,
             habitStackingCue = cue.trim(),
+            miniVersion = miniVersion.trim(),
             type = type,
             colorHex = colorHex,
             targetValue = targetValue.coerceAtLeast(0.1f),
@@ -1247,6 +1646,7 @@ class HabitTrackerViewModel : ViewModel() {
     fun deleteHabit(context: Context, habitId: String) {
         ReminderScheduler.cancelReminder(context, habitId)
         habits.removeAll { it.id == habitId }
+        topThreeKeys.remove("H:$habitId")
         refreshCachedMetrics()
         refreshNotificationHealth(context)
         persistStateAsync(context)
@@ -1271,13 +1671,13 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (nowDone) {
-            grantStrikeCharges(1)
+            checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             val renewNote = if (task.isRecurring) " • 🔄 Auto-renews tomorrow" else ""
             awardXpAndCelebrate(
                 context = context,
                 title = "🎯 Mission Complete",
-                subtitle = "\"${task.title}\" • +1 Strike Charge$renewNote",
+                subtitle = "\"${task.title}\"$renewNote",
                 xpEarned = task.priority.xpReward,
                 customSoundUri = task.customSoundUri
             )
@@ -1306,12 +1706,12 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (!wasDone && allDone) {
-            grantStrikeCharges(1)
+            checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "✅ All Subtasks Complete",
-                subtitle = "${task.title} • +1 Strike Charge!",
+                subtitle = task.title,
                 xpEarned = task.priority.xpReward,
                 customSoundUri = task.customSoundUri
             )
@@ -1325,6 +1725,7 @@ class HabitTrackerViewModel : ViewModel() {
         context: Context,
         existingId: String?,
         title: String,
+        nextTinyStep: String,
         category: String,
         priority: TodoPriority,
         reminderTime: String,
@@ -1358,6 +1759,7 @@ class HabitTrackerViewModel : ViewModel() {
                     }
                 val updated = todos[idx].copy(
                     title = cleanTitle,
+                    nextTinyStep = nextTinyStep.trim(),
                     category = category.ifBlank { "Personal" },
                     priority = priority,
                     reminderTime = reminderTime.trim(),
@@ -1385,6 +1787,7 @@ class HabitTrackerViewModel : ViewModel() {
 
         val newTask = TodoTask(
             title = cleanTitle,
+            nextTinyStep = nextTinyStep.trim(),
             category = category.ifBlank { "Personal" },
             priority = priority,
             reminderTime = reminderTime.trim(),
@@ -1411,6 +1814,7 @@ class HabitTrackerViewModel : ViewModel() {
     fun deleteTodoTask(context: Context, id: String) {
         ReminderScheduler.cancelReminder(context, id)
         todos.removeAll { it.id == id }
+        topThreeKeys.remove("T:$id")
         refreshCachedMetrics()
         refreshNotificationHealth(context)
         persistStateAsync(context)
@@ -1488,12 +1892,11 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
 
-        grantStrikeCharges(1)
         refreshCachedMetrics()
         awardXpAndCelebrate(
             context = context,
             title = "📓 Reflection Logged",
-            subtitle = "Clarity strengthens daily execution • +1 Strike Charge!",
+            subtitle = "Clarity strengthens daily execution!",
             xpEarned = 35
         )
     }
@@ -1519,12 +1922,11 @@ class HabitTrackerViewModel : ViewModel() {
             }
         }
         notes.add(0, entry)
-        grantStrikeCharges(1)
         refreshCachedMetrics()
         awardXpAndCelebrate(
             context = context,
             title = "🧠 Saved to Vault",
-            subtitle = "\"${entry.title}\" indexed • +1 Strike Charge!",
+            subtitle = "\"${entry.title}\" indexed",
             xpEarned = 35
         )
     }
@@ -1555,6 +1957,25 @@ class HabitTrackerViewModel : ViewModel() {
     // ========================================================================
     // 8. STARTER TEMPLATES FOR FIRST-TIME INSTALLS
     // ========================================================================
+    private fun seedStarterIfThenRules() {
+        ifThenRules.addAll(
+            listOf(
+                IfThenRule(
+                    ifTrigger = "I feel the urge to scroll reels/shorts",
+                    thenAction = "Put phone face down & launch a 2-Min Ignition sprint"
+                ),
+                IfThenRule(
+                    ifTrigger = "I feel too tired for a full workout or study block",
+                    thenAction = "Do the 2-Minute Mini-Win version instead of skipping"
+                ),
+                IfThenRule(
+                    ifTrigger = "A task feels overwhelming or too big to start",
+                    thenAction = "Write the single 60-second first step and press Ignite"
+                )
+            )
+        )
+    }
+
     private fun seedStarterGoals() {
         val today = LocalDate.now()
         goals.addAll(
@@ -1609,43 +2030,43 @@ class HabitTrackerViewModel : ViewModel() {
         for (i in 1..14) {
             if (i % 4 != 0) deepWorkLogs[today.minusDays(i.toLong()).toString()] = 90f
         }
-        habits.add(
-            Habit(
-                title = "Deep Focus Sprint",
-                emoji = "🚀",
-                category = "Career",
-                timeOfDay = TimeOfDay.MORNING,
-                habitStackingCue = "After morning hydration",
-                type = HabitType.FOCUS_TIMER,
-                colorHex = 0xFF34D399,
-                targetValue = 90f,
-                unit = "mins",
-                stepSize = 30f,
-                reminderTime = "08:00",
-                logs = deepWorkLogs
-            )
+        val h1 = Habit(
+            title = "Deep Focus Sprint",
+            emoji = "🚀",
+            category = "Career",
+            timeOfDay = TimeOfDay.MORNING,
+            habitStackingCue = "After morning hydration",
+            miniVersion = "Open workspace & focus for 5 mins",
+            type = HabitType.FOCUS_TIMER,
+            colorHex = 0xFF34D399,
+            targetValue = 90f,
+            unit = "mins",
+            stepSize = 30f,
+            reminderTime = "08:00",
+            logs = deepWorkLogs
         )
+        habits.add(h1)
 
         val strengthLogs = mutableMapOf<String, Float>()
         for (i in 1..14) {
             if (i % 2 == 1) strengthLogs[today.minusDays(i.toLong()).toString()] = 1f
         }
-        habits.add(
-            Habit(
-                title = "Strength & Conditioning",
-                emoji = "🏋️",
-                category = "Fitness",
-                timeOfDay = TimeOfDay.EVENING,
-                habitStackingCue = "6:00 PM training ritual",
-                type = HabitType.CHECKLIST,
-                colorHex = 0xFFA855F7,
-                targetValue = 1f,
-                unit = "session",
-                stepSize = 1f,
-                reminderTime = "18:00",
-                logs = strengthLogs
-            )
+        val h2 = Habit(
+            title = "Strength & Conditioning",
+            emoji = "🏋️",
+            category = "Fitness",
+            timeOfDay = TimeOfDay.EVENING,
+            habitStackingCue = "6:00 PM training ritual",
+            miniVersion = "15 pushups or 5-min mobility stretch",
+            type = HabitType.CHECKLIST,
+            colorHex = 0xFFA855F7,
+            targetValue = 1f,
+            unit = "session",
+            stepSize = 1f,
+            reminderTime = "18:00",
+            logs = strengthLogs
         )
+        habits.add(h2)
 
         val waterLogs = mutableMapOf<String, Float>()
         for (i in 1..10) {
@@ -1659,6 +2080,7 @@ class HabitTrackerViewModel : ViewModel() {
                 category = "Health",
                 timeOfDay = TimeOfDay.ALL,
                 habitStackingCue = "Keep 1L bottle on desk",
+                miniVersion = "Drink 1 full glass of water right now",
                 type = HabitType.MEASUREMENT,
                 colorHex = 0xFF38BDF8,
                 targetValue = 3.0f,
@@ -1669,23 +2091,26 @@ class HabitTrackerViewModel : ViewModel() {
             )
         )
 
+        val t1 = TodoTask(
+            title = "Plan Top 3 High-Impact Outcomes",
+            nextTinyStep = "Pin 3 items in the Execute tab",
+            category = "Daily Ritual",
+            priority = TodoPriority.P1_CRITICAL,
+            reminderTime = "08:30",
+            isRecurring = true,
+            renewalStreak = 7,
+            estimatedMinutes = 15,
+            subTasks = listOf(
+                SubTask(title = "Review goal deadlines", isDone = true),
+                SubTask(title = "Protect 90m maker block")
+            )
+        )
         todos.addAll(
             listOf(
-                TodoTask(
-                    title = "Plan Top 3 High-Impact Outcomes",
-                    category = "Daily Ritual",
-                    priority = TodoPriority.P1_CRITICAL,
-                    reminderTime = "08:30",
-                    isRecurring = true,
-                    renewalStreak = 7,
-                    estimatedMinutes = 15,
-                    subTasks = listOf(
-                        SubTask(title = "Review goal deadlines", isDone = true),
-                        SubTask(title = "Protect 90m maker block")
-                    )
-                ),
+                t1,
                 TodoTask(
                     title = "Evening Language & Reading Drill",
+                    nextTinyStep = "Read just 1 page or 5 vocabulary cards",
                     category = "Growth",
                     priority = TodoPriority.P2_HIGH,
                     reminderTime = "21:00",
@@ -1696,15 +2121,19 @@ class HabitTrackerViewModel : ViewModel() {
             )
         )
 
+        topThreeDate.value = todayStr
+        topThreeKeys.addAll(listOf("T:${t1.id}", "H:${h1.id}", "H:${h2.id}"))
+
         seedStarterGoals()
+        seedStarterIfThenRules()
 
         journals.add(
             JournalEntry(
                 title = "Momentum & Daily Clarity",
                 moodEmoji = "🔥",
                 energyScore = 9,
-                gratitudeOrWins = "Locked in a distraction-free morning block and charged Arena Strikes.",
-                dailyStory = "Turning daily discipline into boss strikes and armor upgrades makes showing up every day feel genuinely fun.",
+                gratitudeOrWins = "Locked in a 2-minute start and finished my Top 3 Non-Negotiables.",
+                dailyStory = "Using Mini-Wins on tired days keeps my streak alive without burnout.",
                 frictionOrMistakes = "Checked notifications briefly before lunch.",
                 actionItems = listOf("Keep phone on Do Not Disturb during focus sprints")
             )
@@ -1721,15 +2150,15 @@ class HabitTrackerViewModel : ViewModel() {
                 coverColorHex = 0xFF34D399,
                 favoriteQuote = "Consistent systems outlast temporary bursts of willpower.",
                 keyTakeaways = listOf(
-                    "Break ambitious deadlines into measurable daily work logs.",
-                    "Use micro-rewards and visual progress to keep momentum effortless.",
-                    "Protect high-energy morning hours for your top goal."
+                    "Shrink any resisted task to a 2-minute Ignition step.",
+                    "Never miss twice—use a Mini-Win on low-energy days.",
+                    "Win your Top 3 Non-Negotiables before touching low-impact chores."
                 ),
                 detailedNotes = "Reviewing distilled principles in Sanctuary Mode keeps evening study calm and focused.",
                 flashcards = listOf(
                     FlashcardItem(
-                        question = "What turns a long-term deadline into predictable results?",
-                        answer = "Daily measurable work logs combined with unbroken execution streaks."
+                        question = "What beats procrastination faster than waiting for motivation?",
+                        answer = "Starting a 2-Minute Ignition sprint on the smallest physical step."
                     )
                 )
             )
