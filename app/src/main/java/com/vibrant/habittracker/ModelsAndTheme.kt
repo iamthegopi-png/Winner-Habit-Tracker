@@ -139,74 +139,96 @@ data class BrainMoodSnapshot(
 )
 
 // ============================================================================
-// 3. SHADOW BOSS ARENA & TROPHY SHOWCASE MODELS (Replaces Hourly Audit)
+// 3. EXECUTION ENGINE, OBSTACLE DIAGNOSTIC & IF-THEN PLAYBOOK MODELS
 // ============================================================================
-enum class BossArchetype(
-    val title: String,
-    val subtitle: String,
-    val primaryHex: Long,
-    val secondaryHex: Long,
-    val tauntQuote: String
+enum class ObstacleType(
+    val label: String,
+    val emoji: String,
+    val colorHex: Long,
+    val counterStrategy: String
 ) {
-    PROCRASTINATION_TITAN(
-        title = "Procrastination Titan",
-        subtitle = "Armored Colossus of Delay",
-        primaryHex = 0xFFF43F5E,
-        secondaryHex = 0xFFF97316,
-        tauntQuote = "“Why start now when tomorrow feels easier?”"
+    PHONE_DISTRACTION(
+        label = "Phone / Reels",
+        emoji = "📱",
+        colorHex = 0xFFF43F5E,
+        counterStrategy = "Put your phone in another room for 15 mins and launch a 2-Min Ignition sprint."
     ),
-    DISTRACTION_HYDRA(
-        title = "Distraction Hydra",
-        subtitle = "Phantom of Endless Feeds",
-        primaryHex = 0xFFA855F7,
-        secondaryHex = 0xFF38BDF8,
-        tauntQuote = "“Just one quick notification check won't hurt…”"
+    TOO_TIRED(
+        label = "Low Energy",
+        emoji = "🪫",
+        colorHex = 0xFFF59E0B,
+        counterStrategy = "Never skip twice—tap the 2-Min Mini-Win version today to protect your streak."
     ),
-    INERTIA_PHANTOM(
-        title = "Inertia Wraith",
-        subtitle = "Specter of Broken Streaks",
-        primaryHex = 0xFF38BDF8,
-        secondaryHex = 0xFF6366F1,
-        tauntQuote = "“Skip today—nobody is watching anyway.”"
+    OVERWHELMED(
+        label = "Feels Too Big",
+        emoji = "🧱",
+        colorHex = 0xFFA855F7,
+        counterStrategy = "Shrink the first step until it takes under 120 seconds, then press Ignite."
     ),
-    CHAOS_SOVEREIGN(
-        title = "Chaos Sovereign",
-        subtitle = "Warlord of Scattered Focus",
-        primaryHex = 0xFFF97316,
-        secondaryHex = 0xFFFBBF24,
-        tauntQuote = "“Start five things and finish none.”"
+    FORGOT_TIMING(
+        label = "Forgot / Busy",
+        emoji = "⏰",
+        colorHex = 0xFF38BDF8,
+        counterStrategy = "Attach a reminder alarm + custom sound and tie it to an existing anchor habit."
     ),
-    ENTROPY_OVERLORD(
-        title = "Entropy Overlord",
-        subtitle = "Apex Shadow Boss",
-        primaryHex = 0xFFEC4899,
-        secondaryHex = 0xFFFBBF24,
-        tauntQuote = "“Only unbroken consistency can shatter my armor.”"
-    );
-
-    companion object {
-        fun forBossLevel(level: Int): BossArchetype {
-            val all = entries
-            return all[(level - 1).coerceAtLeast(0) % all.size]
-        }
-    }
+    LOW_MOTIVATION(
+        label = "Zero Mood",
+        emoji = "🌫️",
+        colorHex = 0xFF94A3B8,
+        counterStrategy = "Action creates motivation, not the reverse. Commit strictly to 2 minutes—you can stop after."
+    )
 }
 
 @Immutable
-data class BossArenaState(
-    val bossLevel: Int = 1,
-    val bossCurrentHp: Int = 300,
-    val bossMaxHp: Int = 300,
-    val strikeCharges: Int = 2,
-    val pendingLootChests: Int = 0,
-    val bossesDefeated: Int = 0,
-    val totalDamageDealt: Int = 0
-) {
-    val archetype: BossArchetype get() = BossArchetype.forBossLevel(bossLevel)
+data class FrictionLog(
+    val id: String = UUID.randomUUID().toString(),
+    val date: String = LocalDate.now().toString(),
+    val itemTitle: String,
+    val obstacle: ObstacleType,
+    val note: String = ""
+)
 
-    val hpFraction: Float
-        get() = if (bossMaxHp <= 0) 0f else (bossCurrentHp.toFloat() / bossMaxHp.toFloat()).coerceIn(0f, 1f)
-}
+@Immutable
+data class IfThenRule(
+    val id: String = UUID.randomUUID().toString(),
+    val ifTrigger: String,
+    val thenAction: String,
+    val timesTriggered: Int = 0
+)
+
+@Immutable
+data class RecommendedAction(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val emoji: String,
+    val isHabit: Boolean,
+    val reasonBadge: String,
+    val accentHex: Long,
+    val miniVersion: String = ""
+)
+
+@Immutable
+data class TopThreeSlot(
+    val id: String,
+    val title: String,
+    val emoji: String,
+    val isHabit: Boolean,
+    val isDone: Boolean,
+    val accentHex: Long
+)
+
+@Immutable
+data class IgnitionSessionState(
+    val isActive: Boolean = false,
+    val targetId: String? = null,
+    val isHabit: Boolean = true,
+    val title: String = "",
+    val tinyStepHint: String = "",
+    val remainingSeconds: Int = 120,
+    val totalSeconds: Int = 120,
+    val isCompletedTwoMin: Boolean = false
+)
 
 enum class TrophyBadge(
     val id: String,
@@ -215,33 +237,33 @@ enum class TrophyBadge(
     val emoji: String,
     val accentHex: Long
 ) {
-    FIRST_BLOOD(
-        id = "first_blood",
-        title = "First Strike",
-        description = "Unleash your first Arena Strike on a Shadow Boss",
-        emoji = "⚔️",
-        accentHex = 0xFFF43F5E
+    IGNITION_SPARK(
+        id = "ignition_spark",
+        title = "Momentum Starter",
+        description = "Complete your first 2-Minute Ignition sprint",
+        emoji = "🚀",
+        accentHex = 0xFF38BDF8
     ),
-    BOSS_SLAYER(
-        id = "boss_slayer",
-        title = "Titan Slayer",
-        description = "Defeat a Shadow Boss in the Arena",
+    PERFECT_TOP_THREE(
+        id = "perfect_top_three",
+        title = "Top-3 Closer",
+        description = "Finish all 3 daily Non-Negotiables in one day",
         emoji = "🏆",
         accentHex = 0xFFFBBF24
     ),
     IRON_STREAK(
         id = "iron_streak",
         title = "Iron Streak",
-        description = "Reach a 7-day habit streak",
+        description = "Reach a 7-day unbroken habit streak",
         emoji = "🔥",
         accentHex = 0xFFF97316
     ),
-    GOAL_ARCHITECT(
-        id = "goal_architect",
-        title = "Goal Architect",
-        description = "Log 3 daily work sessions toward your goals",
-        emoji = "🎯",
-        accentHex = 0xFF38BDF8
+    OBSTACLE_BREAKER(
+        id = "obstacle_breaker",
+        title = "Friction Hacker",
+        description = "Build 2 If-Then rules or log an obstacle diagnosis",
+        emoji = "🧭",
+        accentHex = 0xFFF43F5E
     ),
     NIGHT_SENTINEL(
         id = "night_sentinel",
@@ -253,7 +275,7 @@ enum class TrophyBadge(
     ZEN_MASTER(
         id = "zen_master",
         title = "Sanctuary Mind",
-        description = "Save 3 reflections or vault notes",
+        description = "Save 3 reflections or knowledge vault notes",
         emoji = "🧠",
         accentHex = 0xFF34D399
     )
@@ -392,7 +414,7 @@ data class NotificationHealthStatus(
 }
 
 // ============================================================================
-// 5. GOALS, HABITS, TASKS, JOURNAL & VAULT MODELS
+// 5. GOALS, HABITS (WITH MINI-WIN & STREAK RESCUE), TASKS, JOURNAL & VAULT
 // ============================================================================
 @Immutable
 data class GoalWorkLog(
@@ -476,6 +498,7 @@ data class Habit(
     val category: String = "Growth",
     val timeOfDay: TimeOfDay = TimeOfDay.ANYTIME,
     val habitStackingCue: String = "",
+    val miniVersion: String = "",
     val type: HabitType = HabitType.CHECKLIST,
     val colorHex: Long = 0xFF34D399,
     val targetValue: Float = 1f,
@@ -484,18 +507,27 @@ data class Habit(
     val reminderTime: String = "",
     val customSoundUri: String = "",
     val logs: Map<String, Float> = emptyMap(),
+    val miniWinDates: Set<String> = emptySet(),
     val createdAt: String = LocalDate.now().toString()
 ) {
     val accentColor: Color get() = Color(colorHex)
 
     fun valueOn(date: LocalDate): Float = logs[date.toString()] ?: 0f
 
-    fun isCompletedOn(date: LocalDate): Boolean {
+    fun isMiniWinOn(date: LocalDate): Boolean = miniWinDates.contains(date.toString())
+
+    fun isFullCompletedOn(date: LocalDate): Boolean {
         val v = valueOn(date)
         return if (type == HabitType.QUIT_SHIELD) v > 0f else v >= targetValue
     }
 
+    fun isCompletedOn(date: LocalDate): Boolean {
+        return isFullCompletedOn(date) || isMiniWinOn(date)
+    }
+
     fun progressOn(date: LocalDate): Float {
+        if (isFullCompletedOn(date)) return 1f
+        if (isMiniWinOn(date)) return 0.55f
         if (type == HabitType.QUIT_SHIELD) return if (valueOn(date) > 0f) 1f else 0f
         if (targetValue <= 0f) return 0f
         return (valueOn(date) / targetValue).coerceIn(0f, 1f)
@@ -509,6 +541,12 @@ data class Habit(
             cursor = cursor.minusDays(1)
         }
         return streak
+    }
+
+    fun canRescueYesterdayStreak(today: LocalDate = LocalDate.now()): Boolean {
+        val yesterday = today.minusDays(1)
+        val twoDaysAgo = today.minusDays(2)
+        return !isCompletedOn(yesterday) && isCompletedOn(twoDaysAgo)
     }
 
     fun bestStreak(today: LocalDate = LocalDate.now()): Int {
@@ -557,6 +595,7 @@ data class SubTask(
 data class TodoTask(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
+    val nextTinyStep: String = "",
     val category: String = "Personal",
     val priority: TodoPriority = TodoPriority.P2_HIGH,
     val date: String = LocalDate.now().toString(),
