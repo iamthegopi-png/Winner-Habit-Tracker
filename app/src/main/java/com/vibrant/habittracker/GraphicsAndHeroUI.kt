@@ -59,10 +59,10 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -431,7 +431,7 @@ fun AlphaTitaniumTopBar(
     )
     val stats = vm.cachedCharacterStats.value
     val notifHealth = vm.notificationHealth.value
-    val charges = vm.bossArenaState.value.strikeCharges
+    val shields = vm.streakShields.intValue
 
     Row(
         modifier = Modifier
@@ -495,7 +495,7 @@ fun AlphaTitaniumTopBar(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${vm.userXp.intValue} XP • ⚔️$charges",
+                        text = "${vm.userXp.intValue} XP • 🛡️$shields",
                         color = AppColors.TextSecondary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold
@@ -588,7 +588,7 @@ fun HeaderActionButton(
 @Composable
 fun StudioTitaniumBottomDock(
     currentTab: Int,
-    arenaBadgeCount: Int = 0,
+    executeBadgeCount: Int = 0,
     onSelectTab: (Int) -> Unit
 ) {
     val items = remember {
@@ -596,7 +596,7 @@ fun StudioTitaniumBottomDock(
             Triple(0, "Habits", Icons.Default.GridOn),
             Triple(1, "Goals", Icons.Default.Flag),
             Triple(2, "Tasks", Icons.Default.CheckCircle),
-            Triple(3, "Arena", Icons.Default.Whatshot),
+            Triple(3, "Execute", Icons.Default.RocketLaunch),
             Triple(4, "Sanctuary", Icons.Default.AutoAwesome)
         )
     }
@@ -658,7 +658,7 @@ fun StudioTitaniumBottomDock(
                     val selected = currentTab == index
                     val tint by animateColorAsState(
                         targetValue = when {
-                            selected && index == 3 -> AppColors.SolarGold
+                            selected && index == 3 -> AppColors.CyberCyan
                             selected -> AppColors.MintGlow
                             else -> AppColors.TextSecondary
                         },
@@ -691,14 +691,14 @@ fun StudioTitaniumBottomDock(
                                             scaleY = iconScale
                                         }
                                 )
-                                if (index == 3 && arenaBadgeCount > 0) {
+                                if (index == 3 && executeBadgeCount > 0) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .offset(x = 4.dp, y = (-2).dp)
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(AppColors.CrimsonRose)
+                                            .background(AppColors.SolarGold)
                                     )
                                 }
                             }
@@ -1181,7 +1181,7 @@ fun BrainMoodWidgetStudioModal(
 }
 
 // ============================================================================
-// 4. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL (Powered by StudioCharacterArt)
+// 4. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL
 // ============================================================================
 @Composable
 fun SentinelHeroCard(
@@ -1329,7 +1329,7 @@ fun SentinelHeroCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "New Quote",
+                            contentDescription = "New Coach Tip",
                             tint = stageColor,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1400,7 +1400,7 @@ fun DarkKnightArmoryModal(
                             letterSpacing = 1.sp
                         )
                         Text(
-                            text = "Earned strictly through daily discipline • Zero shortcuts",
+                            text = "Earned strictly through daily execution • Zero shortcuts",
                             color = AppColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -1488,9 +1488,9 @@ fun DarkKnightArmoryModal(
                                 fontSize = 12.sp
                             )
                         }
-                        EarnedStatProgressBar("💪 Strength (Fitness, Health & Bosses)", stats.strength, AppColors.CrimsonRose)
+                        EarnedStatProgressBar("💪 Strength (Fitness & Health Habits)", stats.strength, AppColors.CrimsonRose)
                         EarnedStatProgressBar("🧠 Intellect (Goals, Focus & Vault)", stats.intellect, AppColors.CyberCyan)
-                        EarnedStatProgressBar("🔥 Willpower (Streaks & Missions)", stats.willpower, AppColors.SolarGold)
+                        EarnedStatProgressBar("🔥 Willpower (Top-3, Ignitions & Streaks)", stats.willpower, AppColors.SolarGold)
                         EarnedStatProgressBar("🌿 Vitality (Journal & Consistency)", stats.vitality, AppColors.MintGlow)
                     }
                 }
@@ -1602,7 +1602,7 @@ fun DailyBonusQuestsRow(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "DAILY BONUS QUESTS",
+            text = "DAILY EXECUTION QUESTS",
             color = AppColors.TextSecondary,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -1616,7 +1616,7 @@ fun DailyBonusQuestsRow(
                     cornerRadius = 18.dp,
                     accentColor = if (readyToClaim) AppColors.MintGlow else AppColors.BorderSubtle,
                     accentAlpha = if (readyToClaim) 0.75f else 0.35f,
-                    modifier = Modifier.width(176.dp)
+                    modifier = Modifier.width(178.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(
@@ -1676,7 +1676,7 @@ fun DailyBonusQuestsRow(
                                         .studioBounceClick { onClaimQuest(q) }
                                 ) {
                                     Text(
-                                        text = "Claim +${q.rewardXp} XP +⚔️",
+                                        text = "Claim +${q.rewardXp} XP${if (q.grantsShield) " +🛡️" else ""}",
                                         color = Color.Black,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 11.sp,
@@ -1687,7 +1687,7 @@ fun DailyBonusQuestsRow(
                             }
                             else -> {
                                 Text(
-                                    text = "Reward: +${q.rewardXp} XP • +1 ⚔️",
+                                    text = "Reward: +${q.rewardXp} XP${if (q.grantsShield) " • +1 🛡️" else ""}",
                                     color = AppColors.SolarGold,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -1705,17 +1705,17 @@ fun DailyBonusQuestsRow(
 fun GpuSixteenWeekHeatmapCanvas(habit: Habit) {
     val today = remember { LocalDate.now() }
     val accent = habit.accentColor
-    val partialAccent = accent.copy(alpha = 0.45f)
+    val partialAccent = accent.copy(alpha = 0.50f)
     val emptyCol = AppColors.BgCardElevated
 
-    val cellStates = remember(habit.logs, today) {
+    val cellStates = remember(habit.logs, habit.miniWinDates, today) {
         IntArray(16 * 7) { index ->
             val w = 15 - (index / 7)
             val d = 6 - (index % 7)
             val cellDate = today.minusDays((w * 7 + d).toLong())
             when {
-                habit.isCompletedOn(cellDate) -> 2
-                habit.valueOn(cellDate) > 0f -> 1
+                habit.isFullCompletedOn(cellDate) -> 2
+                habit.isMiniWinOn(cellDate) || habit.valueOn(cellDate) > 0f -> 1
                 else -> 0
             }
         }
