@@ -40,13 +40,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +101,587 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // ============================================================================
-// 1. NOTIFICATION & BATTERY SHIELD DIALOG
+// 1. NEW EXECUTION ENGINE MODALS (2-Min Ignition, Top-3 Picker, Obstacles, If-Then)
+// ============================================================================
+@Composable
+fun IgnitionLockInModal(
+    vm: HabitTrackerViewModel,
+    onOpenFocusStudio: () -> Unit
+) {
+    val context = LocalContext.current
+    val state = vm.ignitionState.value
+    if (!state.isActive) return
+
+    val total = state.totalSeconds.coerceAtLeast(1)
+    val elapsedFraction = ((total - state.remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val formatted = String.format(
+        Locale.US,
+        "%02d:%02d",
+        state.remainingSeconds / 60,
+        state.remainingSeconds % 60
+    )
+    val accent = if (state.isCompletedTwoMin) AppColors.MintGlow else AppColors.CyberCyan
+
+    Dialog(
+        onDismissRequest = { vm.cancelIgnition() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        StudioGlassCard(
+            cornerRadius = 30.dp,
+            accentColor = accent,
+            accentAlpha = 0.85f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = accent.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = if (state.isCompletedTwoMin) {
+                                "🚀 MOMENTUM UNLOCKED!"
+                            } else {
+                                "⚡ 2-MINUTE IGNITION SPRINT"
+                            },
+                            color = accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(onClick = { vm.cancelIgnition() }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.TextSecondary)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = state.title,
+                    color = AppColors.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier.size(198.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ExecutionIgnitionOrbCanvas(
+                        progress = if (state.isCompletedTwoMin) 1f else elapsedFraction.coerceAtLeast(0.04f),
+                        accentColor = accent,
+                        isRunning = !state.isCompletedTwoMin,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (state.isCompletedTwoMin) "DONE!" else formatted,
+                            color = Color.White,
+                            fontSize = if (state.isCompletedTwoMin) 28.sp else 36.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (state.isCompletedTwoMin) "RESISTANCE BROKEN" else "JUST START NOW",
+                            color = accent,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Surface(
+                    color = AppColors.BgSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(0.8.dp, AppColors.BorderHighlight),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "YOUR ONLY JOB FOR 120 SECONDS",
+                            color = AppColors.SolarGold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.7.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = state.tinyStepHint,
+                            color = AppColors.TextPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                if (state.isCompletedTwoMin) {
+                    Button(
+                        onClick = {
+                            vm.rollIgnitionIntoFocus(context, minutes = 15)
+                            onOpenFocusStudio()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.CyberCyan),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Default.Timer, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Keep Going → 15m Focus Block", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Button(
+                        onClick = { vm.completeTargetFromIgnition(context, asMiniWin = false) },
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Mark Full Complete ✓", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    }
+
+                    if (state.isHabit && state.targetId != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { vm.completeTargetFromIgnition(context, asMiniWin = true) },
+                            border = BorderStroke(1.dp, AppColors.SolarGold),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = AppColors.SolarGold, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Count as 2-Min Mini-Win", color = AppColors.SolarGold, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = { vm.completeTargetFromIgnition(context, asMiniWin = false) },
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("I Finished It Early ✓", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (state.isHabit && state.targetId != null) {
+                            OutlinedButton(
+                                onClick = { vm.completeTargetFromIgnition(context, asMiniWin = true) },
+                                border = BorderStroke(1.dp, AppColors.SolarGold),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("⚡ Mini-Win", color = AppColors.SolarGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                vm.rollIgnitionIntoFocus(context, minutes = 15)
+                                onOpenFocusStudio()
+                            },
+                            border = BorderStroke(1.dp, AppColors.CyberCyan),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("⏱️ 15m Focus", color = AppColors.CyberCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TopThreePickerDialog(
+    vm: HabitTrackerViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val today = remember { LocalDate.now() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        StudioGlassCard(
+            cornerRadius = 26.dp,
+            accentColor = AppColors.SolarGold,
+            accentAlpha = 0.7f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "📌 Pick Today's Top 3",
+                            color = AppColors.TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Selected: ${vm.topThreeKeys.size} / 3 Non-Negotiables",
+                            color = AppColors.SolarGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.TextSecondary)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { vm.autoFillTopThree(context) },
+                    border = BorderStroke(1.dp, AppColors.CyberCyan),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Auto-Pick Smart Top 3", color = AppColors.CyberCyan, fontWeight = FontWeight.Bold)
+                }
+
+                if (vm.habits.isNotEmpty()) {
+                    Text(
+                        text = "HABITS",
+                        color = AppColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    vm.habits.forEach { h ->
+                        val pinned = vm.isPinnedTopThree(h.id, isHabit = true)
+                        TopThreeSelectableRow(
+                            emoji = h.emoji,
+                            title = h.title,
+                            subtitle = if (h.isCompletedOn(today)) "Completed today ✓" else "🔥 ${h.currentStreak(today)}d streak",
+                            isSelected = pinned,
+                            accent = h.accentColor,
+                            onClick = { vm.toggleTopThreePin(context, h.id, isHabit = true) }
+                        )
+                    }
+                }
+
+                if (vm.todos.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "MISSIONS / TASKS",
+                        color = AppColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    vm.todos.sortedBy { it.isCompleted }.forEach { t ->
+                        val pinned = vm.isPinnedTopThree(t.id, isHabit = false)
+                        TopThreeSelectableRow(
+                            emoji = "🎯",
+                            title = t.title,
+                            subtitle = if (t.isCompleted) "Completed ✓" else "${t.priority.label} • ${t.estimatedMinutes}m",
+                            isSelected = pinned,
+                            accent = Color(t.priority.colorHex),
+                            onClick = { vm.toggleTopThreePin(context, t.id, isHabit = false) }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Lock In Top 3", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopThreeSelectableRow(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .background(if (isSelected) accent.copy(alpha = 0.16f) else AppColors.BgSurface)
+            .border(
+                width = 0.9.dp,
+                color = if (isSelected) accent else AppColors.BorderSubtle,
+                shape = RoundedCornerShape(13.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(emoji, fontSize = 18.sp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = AppColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(text = subtitle, color = AppColors.TextSecondary, fontSize = 11.sp)
+            }
+        }
+        Icon(
+            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Add,
+            contentDescription = null,
+            tint = if (isSelected) accent else AppColors.TextMuted,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+fun LogObstacleFrictionDialog(
+    defaultItemTitle: String,
+    onDismiss: () -> Unit,
+    onSave: (String, ObstacleType, String) -> Unit
+) {
+    var itemTitle by remember { mutableStateOf(defaultItemTitle) }
+    var selectedObstacle by remember { mutableStateOf(ObstacleType.PHONE_DISTRACTION) }
+    var note by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AppColors.BgCard,
+        title = {
+            Text("🔍 What Stopped You?", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = itemTitle,
+                    onValueChange = { itemTitle = it },
+                    label = { Text("Habit or Task") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Select the real blocker:",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ObstacleType.entries.forEach { obs ->
+                        val active = selectedObstacle == obs
+                        val col = Color(obs.colorHex)
+                        Surface(
+                            color = if (active) col.copy(alpha = 0.20f) else AppColors.BgCardElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (active) col else AppColors.BorderSubtle),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedObstacle = obs }
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "${obs.emoji} ${obs.label}",
+                                    color = if (active) col else AppColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                if (active) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = "Fix: ${obs.counterStrategy}",
+                                        color = AppColors.Platinum,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Quick note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(itemTitle, selectedObstacle, note) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(selectedObstacle.colorHex))
+            ) {
+                Text("Log Blocker", color = Color.Black, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+fun AddIfThenRuleDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var ifTrigger by remember { mutableStateOf("") }
+    var thenAction by remember { mutableStateOf("") }
+
+    val presets = listOf(
+        "I sit down after work" to "Change into gym clothes immediately",
+        "I open YouTube/Instagram" to "Close app & start a 2-Min Ignition",
+        "I feel sleepy before study" to "Drink cold water & read 2 pages"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AppColors.BgCard,
+        title = {
+            Text("🧭 New If-Then Rule", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Pre-decide your reaction before temptation hits:",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+
+                OutlinedTextField(
+                    value = ifTrigger,
+                    onValueChange = { ifTrigger = it },
+                    label = { Text("IF (Trigger / Distraction / Feeling)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = thenAction,
+                    onValueChange = { thenAction = it },
+                    label = { Text("THEN (Tiny 2-Minute Action)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Quick Presets (tap to fill):",
+                    color = AppColors.SolarGold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                presets.forEach { (presetIf, presetThen) ->
+                    Surface(
+                        color = AppColors.BgCardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.7.dp, AppColors.BorderSubtle),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                ifTrigger = presetIf
+                                thenAction = presetThen
+                            }
+                    ) {
+                        Text(
+                            text = "IF $presetIf → THEN $presetThen",
+                            color = AppColors.Platinum,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (ifTrigger.isNotBlank() && thenAction.isNotBlank()) {
+                        onSave(ifTrigger, thenAction)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow)
+            ) {
+                Text("Save Rule", color = Color.Black, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+// ============================================================================
+// 2. NOTIFICATION & BATTERY SHIELD DIALOG
 // ============================================================================
 @SuppressLint("BatteryLife")
 @Composable
@@ -309,7 +895,7 @@ fun ShieldCheckItemRow(
 }
 
 // ============================================================================
-// 2. CUSTOM PHONE AUDIO PICKER ROW (Used in Habit & Mission Dialogs)
+// 3. CUSTOM PHONE AUDIO PICKER ROW
 // ============================================================================
 @Composable
 fun CustomAudioPickerRow(
@@ -429,19 +1015,20 @@ fun CustomAudioPickerRow(
 }
 
 // ============================================================================
-// 3. CREATE / EDIT HABIT & MEASUREMENT DIALOGS
+// 4. CREATE / EDIT HABIT (WITH 2-MIN MINI-WIN) & MEASUREMENT DIALOGS
 // ============================================================================
 @Composable
 fun StudioCreateOrEditHabitDialog(
     habitToEdit: Habit?,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, String, TimeOfDay, String, HabitType, Long, Float, String, Float, String, String) -> Unit
+    onSave: (String?, String, String, String, TimeOfDay, String, String, HabitType, Long, Float, String, Float, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf(habitToEdit?.title ?: "") }
     var emoji by remember { mutableStateOf(habitToEdit?.emoji ?: "⚡") }
     var category by remember { mutableStateOf(habitToEdit?.category ?: "Growth") }
     var timeOfDay by remember { mutableStateOf(habitToEdit?.timeOfDay ?: TimeOfDay.MORNING) }
     var cue by remember { mutableStateOf(habitToEdit?.habitStackingCue ?: "") }
+    var miniVersion by remember { mutableStateOf(habitToEdit?.miniVersion ?: "") }
     var type by remember { mutableStateOf(habitToEdit?.type ?: HabitType.CHECKLIST) }
     var target by remember { mutableStateOf(habitToEdit?.targetValue?.cleanStr() ?: "1") }
     var unit by remember { mutableStateOf(habitToEdit?.unit ?: "times") }
@@ -484,16 +1071,25 @@ fun StudioCreateOrEditHabitDialog(
                 }
 
                 OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text("Category (Fitness, Career, Health, Growth)") },
+                    value = miniVersion,
+                    onValueChange = { miniVersion = it },
+                    label = { Text("⚡ 2-Min Mini-Win (Low-energy fallback)") },
+                    placeholder = { Text("e.g., 15 pushups or read 1 page") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedTextField(
                     value = cue,
                     onValueChange = { cue = it },
-                    label = { Text("Habit Stacking Cue (Optional)") },
+                    label = { Text("🔗 Habit Stacking Cue (Optional)") },
+                    placeholder = { Text("e.g., Right after morning tea") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("Category (Fitness, Career, Health, Growth)") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -600,6 +1196,7 @@ fun StudioCreateOrEditHabitDialog(
                             category,
                             timeOfDay,
                             cue,
+                            miniVersion,
                             type,
                             selectedColor,
                             target.toFloatOrNull() ?: 1f,
@@ -657,7 +1254,7 @@ fun CustomMeasurementDialog(
 }
 
 // ============================================================================
-// 4. GOAL CREATION & DAILY WORK LOG DIALOGS
+// 5. GOAL CREATION & DAILY WORK LOG DIALOGS
 // ============================================================================
 @Composable
 fun StudioCreateOrEditGoalDialog(
@@ -884,7 +1481,7 @@ fun LogDailyGoalWorkDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = goal.accentColor)
             ) {
-                Text("Log Progress (+2 ⚔️)", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Log Progress", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -894,15 +1491,16 @@ fun LogDailyGoalWorkDialog(
 }
 
 // ============================================================================
-// 5. MISSION (TASK), JOURNAL & KNOWLEDGE VAULT DIALOGS
+// 6. MISSION (TASK) WITH FIRST 60-SEC STEP, JOURNAL & KNOWLEDGE VAULT DIALOGS
 // ============================================================================
 @Composable
 fun StudioAddOrEditTodoDialog(
     taskToEdit: TodoTask?,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, TodoPriority, String, Int, List<String>, Boolean, String) -> Unit
+    onSave: (String?, String, String, String, TodoPriority, String, Int, List<String>, Boolean, String) -> Unit
 ) {
     var title by remember { mutableStateOf(taskToEdit?.title ?: "") }
+    var nextTinyStep by remember { mutableStateOf(taskToEdit?.nextTinyStep ?: "") }
     var category by remember { mutableStateOf(taskToEdit?.category ?: "Work") }
     var priority by remember { mutableStateOf(taskToEdit?.priority ?: TodoPriority.P1_CRITICAL) }
     var reminder by remember { mutableStateOf(taskToEdit?.reminderTime ?: "") }
@@ -932,7 +1530,16 @@ fun StudioAddOrEditTodoDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Mission Title") }
+                    label = { Text("Mission Title") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = nextTinyStep,
+                    onValueChange = { nextTinyStep = it },
+                    label = { Text("🚀 First 60-Second Step (Kills Overwhelm)") },
+                    placeholder = { Text("e.g., Open file & write 3 bullet points") },
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1014,7 +1621,8 @@ fun StudioAddOrEditTodoDialog(
                     value = subtasksRaw,
                     onValueChange = { subtasksRaw = it },
                     label = { Text("Subtasks (one per line)") },
-                    minLines = 3
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
@@ -1025,6 +1633,7 @@ fun StudioAddOrEditTodoDialog(
                         onSave(
                             taskToEdit?.id,
                             title,
+                            nextTinyStep,
                             category,
                             priority,
                             reminder,
@@ -1330,7 +1939,7 @@ fun StudioCreateOrEditNoteDialog(
 }
 
 // ============================================================================
-// 6. SOOTHING FOCUS STUDIO, ANALYTICS & ATOMIC DATA VAULT BACKUP MODALS
+// 7. SOOTHING FOCUS STUDIO, EXECUTION ANALYTICS & ATOMIC DATA VAULT BACKUP
 // ============================================================================
 @Composable
 fun FocusTimerStudioDialog(
@@ -1554,7 +2163,7 @@ fun StudioAnalyticsModal(
     vm: HabitTrackerViewModel,
     onDismiss: () -> Unit
 ) {
-    val arena = vm.bossArenaState.value
+    val topBlocker = vm.cachedTopBlocker.value
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1581,7 +2190,7 @@ fun StudioAnalyticsModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "📊 Performance Analytics",
+                        text = "📊 Execution Analytics",
                         color = AppColors.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
@@ -1619,16 +2228,16 @@ fun StudioAnalyticsModal(
                 ) {
                     StatBox(
                         Modifier.weight(1f),
-                        "⚔️",
-                        "${arena.bossesDefeated}",
-                        "Bosses Slain",
-                        AppColors.CrimsonRose
+                        "🚀",
+                        "${vm.ignitionCompletionsTotal.intValue}",
+                        "Ignitions",
+                        AppColors.CyberCyan
                     )
                     StatBox(
                         Modifier.weight(1f),
                         "🏆",
-                        "${vm.unlockedTrophyIds.size}/${TrophyBadge.entries.size}",
-                        "Trophies",
+                        "${vm.perfectTopThreeDays.intValue}",
+                        "Top-3 Wins",
                         AppColors.SolarGold
                     )
                     StatBox(
@@ -1638,6 +2247,38 @@ fun StudioAnalyticsModal(
                         "${vm.userXp.intValue} XP",
                         AppColors.ElectricViolet
                     )
+                }
+
+                if (topBlocker != null) {
+                    val (obs, count) = topBlocker
+                    StudioGlassCard(
+                        cornerRadius = 18.dp,
+                        accentColor = Color(obs.colorHex),
+                        accentAlpha = 0.6f,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "PRIMARY FRICTION PATTERN",
+                                color = Color(obs.colorHex),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${obs.emoji} ${obs.label} (${count}x logged)",
+                                color = AppColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = obs.counterStrategy,
+                                color = AppColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
 
                 vm.habits.forEach { habit ->
@@ -1742,7 +2383,6 @@ fun GoogleDriveBackupVaultDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Local Crash-Proof Atomic Vault Health Status
                 Surface(
                     color = AppColors.MintGlow.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(14.dp),
@@ -1778,7 +2418,7 @@ fun GoogleDriveBackupVaultDialog(
                 }
 
                 Text(
-                    text = "All habits, goals, Boss Arena progress, trophies, Brain Mood themes, custom sounds, tasks, and notes are atomically staged with rolling .bak recovery.",
+                    text = "All habits, Mini-Wins, goals, Top-3 contracts, If-Then rules, Brain Mood themes, custom sounds, tasks, and notes are atomically staged with rolling .bak recovery.",
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -1793,7 +2433,7 @@ fun GoogleDriveBackupVaultDialog(
                 Text("Last Sync: ${vm.lastCloudBackup.value}", color = AppColors.MintGlow, fontSize = 12.sp)
 
                 OutlinedButton(
-                    onClick = { exportLauncher.launch("AlphaStudio_v8_Backup.json") },
+                    onClick = { exportLauncher.launch("AlphaStudio_v9_Backup.json") },
                     modifier = Modifier.fillMaxWidth(),
                     border = BorderStroke(1.dp, AppColors.MintGlow)
                 ) {
