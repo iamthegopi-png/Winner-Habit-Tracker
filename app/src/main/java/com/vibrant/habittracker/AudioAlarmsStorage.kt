@@ -34,7 +34,6 @@ import android.os.VibratorManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -58,15 +57,6 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
-@Immutable
-data class BackupSnapshotInfo(
-    val fileName: String,
-    val timestampLabel: String,
-    val summary: String,
-    val sizeKb: String,
-    val isPreRestoreSafety: Boolean = false
-)
-
 // ============================================================================
 // 1. PERMANENT LOCAL MEDIA VAULT (Offline Audio, System Tones & Vision Photos)
 // ============================================================================
@@ -79,7 +69,6 @@ object LocalMediaVault {
 
     fun importAudioToPrivateVault(context: Context, sourceUriString: String): String {
         if (sourceUriString.isBlank()) return ""
-        // Keep Android built-in system ringtones/notification URIs directly playable
         if (isSystemToneUri(sourceUriString)) return sourceUriString
 
         if (sourceUriString.startsWith("file://")) {
@@ -1603,7 +1592,6 @@ class StudioStorageManager(private val context: Context) {
     private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v10.tmp")
     private val snapshotsDir = File(context.filesDir, "auto_snapshots")
 
-    // Legacy files for seamless one-time migration
     private val legacyV9File = File(context.filesDir, "alpha_studio_vault_v9.json")
     private val legacyV9Bak = File(context.filesDir, "alpha_studio_vault_v9.bak")
     private val legacyV8File = File(context.filesDir, "alpha_studio_vault_v8.json")
@@ -1678,10 +1666,8 @@ class StudioStorageManager(private val context: Context) {
             .putString("last_saved_time", nowFormatted)
             .apply()
 
-        // 1. Automatic Daily Local Snapshot (Zero user action needed)
         saveLocalSnapshot(compactJson, forceManual = false, isPreRestoreSafety = false)
 
-        // 2. Smooth Automated Background Sync to Linked Google Drive / Local File
         if (autoBackup && !getLinkedAutoBackupUri().isNullOrBlank()) {
             syncToLinkedBackupFile(compactJson)
         }
@@ -1777,7 +1763,6 @@ class StudioStorageManager(private val context: Context) {
                 val outFile = File(snapshotsDir, "${prefix}_${stamp}.json")
                 outFile.writeText(jsonContent, Charsets.UTF_8)
 
-                // Prune older snapshots so only the 7 freshest snapshots are retained
                 val allFiles = snapshotsDir.listFiles()
                     ?.filter { it.isFile && it.name.endsWith(".json") }
                     ?.sortedByDescending { it.lastModified() }
@@ -2052,7 +2037,7 @@ class StudioStorageManager(private val context: Context) {
         }
     }
 
-    // --- NEW FUTURISTIC WIDGET HANDLERS: FULL COMPLETE/STOP & MINI-WIN ---
+    // --- FUTURISTIC WIDGET HANDLERS: FULL COMPLETE/STOP & MINI-WIN ---
     fun completeOrResetHabitFromWidget(habitId: String): Triple<String, String, Boolean>? {
         val jsonStr = getSavedJson() ?: return null
         try {
@@ -2076,13 +2061,11 @@ class StudioStorageManager(private val context: Context) {
                         logsObj.remove(todayKey)
                         isNowFullDone = false
                     } else {
-                        // Completely finishes/stops the habit for today in 1 tap (even measurement/timer habits)
                         logsObj.put(todayKey, target)
                         isNowFullDone = true
                     }
                     o.put("logs", logsObj)
 
-                    // Remove today's mini-win tag when toggling full completion
                     val miniArr = o.optJSONArray("miniWinDates")
                     if (miniArr != null) {
                         val cleaned = JSONArray()
