@@ -1,9 +1,11 @@
 package com.vibrant.habittracker
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -46,9 +48,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
@@ -105,7 +113,212 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // ============================================================================
-// 1. STUDIO ENVIRONMENT & ALARM AUDIO CONTROL PANEL (NEW IN v10.0)
+// 1. DEFAULT GENERAL NOTIFICATION SOUND STUDIO COMPONENT (NEW IN v11.0)
+// ============================================================================
+@Composable
+fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
+    val context = LocalContext.current
+    val prefs = vm.audioPrefs.value
+    val activeName = remember(prefs.defaultSoundUri, prefs.defaultSoundPreset) {
+        LocalMediaVault.getFriendlyDisplayName(context, prefs.defaultSoundUri)
+    }
+
+    val importPhoneToneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let {
+            vm.setDefaultGeneralSoundUri(context, it.toString())
+            Toast.makeText(context, "🎵 Custom default tone saved offline!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val systemRingtoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (pickedUri != null) {
+                vm.setDefaultGeneralSoundUri(context, pickedUri.toString())
+                Toast.makeText(context, "🔔 System notification tone applied!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    StudioGlassCard(
+        cornerRadius = 22.dp,
+        accentColor = AppColors.ElectricViolet,
+        accentAlpha = 0.65f,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = AppColors.ElectricViolet, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "DEFAULT GENERAL NOTIFICATION TONE",
+                        color = AppColors.ElectricViolet,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.7.sp
+                    )
+                }
+
+                if (prefs.defaultSoundUri.isNotBlank()) {
+                    Text(
+                        text = "Reset",
+                        color = AppColors.CrimsonRose,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                vm.setDefaultGeneralSoundPreset(context, prefs.defaultSoundPreset)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            // Active Default Tone Readout + Live Test Button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(AppColors.BgSurface)
+                    .border(0.8.dp, AppColors.ElectricViolet.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "ACTIVE GENERAL TONE",
+                        color = AppColors.TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = activeName,
+                        color = AppColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = { CelebrationSoundEngine.playDefaultGeneralSound(context) },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.ElectricViolet),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text("▶️ Play", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                }
+            }
+
+            // 5 Studio Built-in Presets (Tap to Select & Preview Immediately)
+            Text(
+                text = "STUDIO BUILT-IN PRESETS (TAP TO PREVIEW)",
+                color = AppColors.TextSecondary,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(StudioSoundPreset.entries) { preset ->
+                    val active = prefs.defaultSoundUri.isBlank() && prefs.defaultSoundPreset == preset
+                    Surface(
+                        color = if (active) AppColors.ElectricViolet.copy(alpha = 0.24f) else AppColors.BgSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            width = if (active) 1.2.dp else 0.8.dp,
+                            color = if (active) AppColors.ElectricViolet else AppColors.BorderSubtle
+                        ),
+                        modifier = Modifier.studioBounceClick {
+                            vm.setDefaultGeneralSoundPreset(context, preset)
+                        }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "${preset.emoji} ${preset.label}",
+                                color = if (active) Color.White else AppColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp
+                            )
+                            Text(
+                                text = preset.subtitle,
+                                color = if (active) AppColors.ElectricViolet else AppColors.TextMuted,
+                                fontSize = 9.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Import from Phone Audio or System Ringtone Picker
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { importPhoneToneLauncher.launch(arrayOf("audio/*")) },
+                    border = BorderStroke(1.dp, AppColors.CyberCyan),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("🎵 Phone Audio", color = AppColors.CyberCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select General Notification Tone")
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                if (prefs.defaultSoundUri.isNotBlank()) {
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(prefs.defaultSoundUri))
+                                }
+                            }
+                            systemRingtoneLauncher.launch(pickerIntent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Use 'Phone Audio' to pick any MP3/OGG file", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    border = BorderStroke(1.dp, AppColors.MintGlow),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("🔔 System Tone", color = AppColors.MintGlow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 2. STUDIO ENVIRONMENT & ALARM AUDIO CONTROL PANEL
 // ============================================================================
 @Composable
 fun StudioEnvironmentAndAudioModal(
@@ -159,7 +372,7 @@ fun StudioEnvironmentAndAudioModal(
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "Living atmospheres & zero-merge loud alarm controls",
+                                text = "Living atmospheres & customizable default notification tone",
                                 color = AppColors.TextSecondary,
                                 fontSize = 11.sp
                             )
@@ -169,6 +382,9 @@ fun StudioEnvironmentAndAudioModal(
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.TextSecondary)
                     }
                 }
+
+                // Customizable Default General Notification Tone Studio
+                DefaultGeneralNotificationToneCard(vm = vm)
 
                 // Living Environment Picker
                 StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
@@ -195,10 +411,7 @@ fun StudioEnvironmentAndAudioModal(
                                     .clip(RoundedCornerShape(15.dp))
                                     .background(
                                         Brush.horizontalGradient(
-                                            listOf(
-                                                Color(env.topHex),
-                                                Color(env.midHex)
-                                            )
+                                            listOf(Color(env.topHex), Color(env.midHex))
                                         )
                                     )
                                     .border(
@@ -279,7 +492,7 @@ fun StudioEnvironmentAndAudioModal(
 
                         AudioToggleSettingRow(
                             title = "🔊 Loud & Clear Crystal Boost (+7 dB)",
-                            subtitle = "Amplifies imported phone tones & studio alarms cleanly",
+                            subtitle = "Amplifies imported phone tones & studio presets cleanly",
                             checked = prefs.loudBoostEnabled,
                             onCheckedChange = {
                                 vm.updateAudioPrefs(context, prefs.copy(loudBoostEnabled = it))
@@ -321,17 +534,14 @@ fun StudioEnvironmentAndAudioModal(
                         ) {
                             Button(
                                 onClick = {
-                                    val sampleSound = vm.habits.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
-                                        ?: vm.todos.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
-                                        ?: ""
                                     ReminderScheduler.scheduleTestNotificationInSeconds(
                                         context = context,
                                         seconds = 5,
-                                        customSoundUri = sampleSound
+                                        customSoundUri = "" // Tests the user's configured Global Default Tone!
                                     )
                                     Toast.makeText(
                                         context,
-                                        "🔔 5s Studio Alarm armed! Test Volume/Power or Swipe to silence.",
+                                        "🔔 5s Default Tone Alarm armed! Test Volume/Power or Swipe to silence.",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 },
@@ -339,7 +549,7 @@ fun StudioEnvironmentAndAudioModal(
                                 shape = RoundedCornerShape(13.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("🔔 5s Alarm Test", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                Text("🔔 5s Default Test", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                             }
 
                             OutlinedButton(
@@ -383,7 +593,7 @@ private fun AudioToggleSettingRow(
 }
 
 // ============================================================================
-// 2. EXECUTION ENGINE MODALS (2-Min Ignition, Top-3 Picker, Obstacles, If-Then)
+// 3. EXECUTION ENGINE MODALS (2-Min Ignition, Top-3 Picker, Obstacles, If-Then)
 // ============================================================================
 @Composable
 fun IgnitionLockInModal(
@@ -672,12 +882,7 @@ fun TopThreePickerDialog(
                 }
 
                 if (vm.habits.isNotEmpty()) {
-                    Text(
-                        text = "HABITS",
-                        color = AppColors.TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Text("HABITS", color = AppColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                     vm.habits.forEach { h ->
                         val pinned = vm.isPinnedTopThree(h.id, isHabit = true)
                         TopThreeSelectableRow(
@@ -693,12 +898,7 @@ fun TopThreePickerDialog(
 
                 if (vm.todos.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "MISSIONS / TASKS",
-                        color = AppColors.TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Text("MISSIONS / TASKS", color = AppColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                     vm.todos.sortedBy { it.isCompleted }.forEach { t ->
                         val pinned = vm.isPinnedTopThree(t.id, isHabit = false)
                         TopThreeSelectableRow(
@@ -807,11 +1007,7 @@ fun LogObstacleFrictionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text(
-                    text = "Select the real blocker:",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp
-                )
+                Text("Select the real blocker:", color = AppColors.TextSecondary, fontSize = 12.sp)
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ObstacleType.entries.forEach { obs ->
@@ -963,7 +1159,7 @@ fun AddIfThenRuleDialog(
 }
 
 // ============================================================================
-// 3. NOTIFICATION, BATTERY & ZERO-MERGE AUDIO SHIELD DIALOG
+// 4. NOTIFICATION, BATTERY & ZERO-MERGE AUDIO SHIELD DIALOG
 // ============================================================================
 @SuppressLint("BatteryLife")
 @Composable
@@ -976,16 +1172,21 @@ fun NotificationAndBatteryShieldDialog(
     val health = vm.notificationHealth.value
     val prefs = vm.audioPrefs.value
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         StudioGlassCard(
             cornerRadius = 26.dp,
             accentColor = if (health.allHealthy) AppColors.MintGlow else AppColors.SolarGold,
             accentAlpha = 0.8f,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(20.dp)
+                    .padding(18.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
@@ -1005,12 +1206,8 @@ fun NotificationAndBatteryShieldDialog(
                     }
                 }
 
-                Text(
-                    text = "Enable all 3 shields so reminders never miss and custom phone audio plays loud, isolated (zero OS sound merging), and silences on Volume/Power/Swipe.",
-                    color = AppColors.TextSecondary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp
-                )
+                // Customizable Default General Notification Tone directly accessible here too!
+                DefaultGeneralNotificationToneCard(vm = vm)
 
                 ShieldCheckItemRow(
                     title = "1. Notification Permission",
@@ -1095,17 +1292,8 @@ fun NotificationAndBatteryShieldDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Armed Habit & Mission Alarms:",
-                            color = AppColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = "${health.scheduledRemindersCount} Active",
-                            color = AppColors.MintGlow,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
-                        )
+                        Text("Armed Habit & Mission Alarms:", color = AppColors.TextSecondary, fontSize = 12.sp)
+                        Text("${health.scheduledRemindersCount} Active", color = AppColors.MintGlow, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                     }
                 }
 
@@ -1127,13 +1315,10 @@ fun NotificationAndBatteryShieldDialog(
 
                     Button(
                         onClick = {
-                            val sampleSound = vm.habits.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
-                                ?: vm.todos.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
-                                ?: ""
-                            ReminderScheduler.scheduleTestNotificationInSeconds(context, 5, sampleSound)
+                            ReminderScheduler.scheduleTestNotificationInSeconds(context, 5, "")
                             Toast.makeText(
                                 context,
-                                "🔔 5s Test Alarm armed! Lock screen & press Volume/Power or swipe to silence.",
+                                "🔔 5s Default Tone Alarm armed! Test Volume/Power or swipe to silence.",
                                 Toast.LENGTH_LONG
                             ).show()
                         },
@@ -1202,7 +1387,7 @@ fun ShieldCheckItemRow(
 }
 
 // ============================================================================
-// 4. PERMANENT CUSTOM PHONE AUDIO PICKER ROW
+// 5. PER-ITEM CUSTOM AUDIO PICKER ROW
 // ============================================================================
 @Composable
 fun CustomAudioPickerRow(
@@ -1241,7 +1426,7 @@ fun CustomAudioPickerRow(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "🎵 Custom Alarm Sound (Loud + Offline Vault)",
+                        text = "🎵 Custom Alarm Sound (Optional Override)",
                         color = AppColors.ElectricViolet,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.5.sp
@@ -1309,7 +1494,7 @@ fun CustomAudioPickerRow(
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.ElectricViolet),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("▶️ Test Loud", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("▶️ Test", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1317,7 +1502,7 @@ fun CustomAudioPickerRow(
 }
 
 // ============================================================================
-// 5. CREATE / EDIT HABIT (WITH INLINE NOTES + VISION PHOTO) & MEASUREMENT
+// 6. CREATE / EDIT HABIT, GOAL, TASK, JOURNAL & NOTEBOOK DIALOGS
 // ============================================================================
 @Composable
 fun StudioCreateOrEditHabitDialog(
@@ -1391,7 +1576,6 @@ fun StudioCreateOrEditHabitDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Vision Photo Picker for Habit Card
                 if (photoUri.isNotBlank()) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
@@ -1615,9 +1799,6 @@ fun CustomMeasurementDialog(
     )
 }
 
-// ============================================================================
-// 6. GOAL CREATION (WITH VISION PHOTO) & DAILY WORK LOG DIALOGS
-// ============================================================================
 @Composable
 fun StudioCreateOrEditGoalDialog(
     goalToEdit: GoalItem?,
@@ -1900,9 +2081,6 @@ fun LogDailyGoalWorkDialog(
     )
 }
 
-// ============================================================================
-// 7. MISSION (TASK), JOURNAL & KNOWLEDGE VAULT DIALOGS
-// ============================================================================
 @Composable
 fun StudioAddOrEditTodoDialog(
     taskToEdit: TodoTask?,
@@ -2349,7 +2527,7 @@ fun StudioCreateOrEditNoteDialog(
 }
 
 // ============================================================================
-// 8. SOOTHING FOCUS STUDIO, EXECUTION ANALYTICS & ATOMIC DATA VAULT BACKUP
+// 7. SOOTHING FOCUS STUDIO, ANALYTICS & SMOOTH AUTOMATED BACKUP / RESTORE VAULT
 // ============================================================================
 @Composable
 fun FocusTimerStudioDialog(
@@ -2636,27 +2814,9 @@ fun StudioAnalyticsModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StatBox(
-                        Modifier.weight(1f),
-                        "🚀",
-                        "${vm.ignitionCompletionsTotal.intValue}",
-                        "Ignitions",
-                        AppColors.CyberCyan
-                    )
-                    StatBox(
-                        Modifier.weight(1f),
-                        "🏆",
-                        "${vm.perfectTopThreeDays.intValue}",
-                        "Top-3 Wins",
-                        AppColors.SolarGold
-                    )
-                    StatBox(
-                        Modifier.weight(1f),
-                        "⚡",
-                        "Lv.${vm.userLevel}",
-                        "${vm.userXp.intValue} XP",
-                        AppColors.ElectricViolet
-                    )
+                    StatBox(Modifier.weight(1f), "🚀", "${vm.ignitionCompletionsTotal.intValue}", "Ignitions", AppColors.CyberCyan)
+                    StatBox(Modifier.weight(1f), "🏆", "${vm.perfectTopThreeDays.intValue}", "Top-3 Wins", AppColors.SolarGold)
+                    StatBox(Modifier.weight(1f), "⚡", "Lv.${vm.userLevel}", "${vm.userXp.intValue} XP", AppColors.ElectricViolet)
                 }
 
                 if (topBlocker != null) {
@@ -2682,11 +2842,7 @@ fun StudioAnalyticsModal(
                                 fontSize = 14.sp
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = obs.counterStrategy,
-                                color = AppColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
+                            Text(text = obs.counterStrategy, color = AppColors.TextSecondary, fontSize = 12.sp)
                         }
                     }
                 }
@@ -2747,16 +2903,31 @@ fun StatBox(
     }
 }
 
+// ============================================================================
+// 8. SMOOTH AUTOMATED BACKUP & 1-TAP TIME-MACHINE RESTORE VAULT (NEW IN v11.0)
+// ============================================================================
 @Composable
 fun GoogleDriveBackupVaultDialog(
     vm: HabitTrackerViewModel,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var email by remember { mutableStateOf(vm.connectedGoogleEmail.value ?: "") }
     val storage = remember { StudioStorageManager(context) }
+    val isLinked = !vm.linkedAutoBackupUri.value.isNullOrBlank()
+    val snapshots = vm.localSnapshots
 
-    val exportLauncher = rememberLauncherForActivityResult(
+    LaunchedEffect(Unit) {
+        vm.refreshBackupStatus(context)
+    }
+
+    // Link a single persistent Auto-Sync file once (Google Drive or Device Documents)
+    val linkAutoSyncLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let { vm.linkAutoSyncBackup(context, it) }
+    }
+
+    val manualExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         uri?.let {
@@ -2764,119 +2935,347 @@ fun GoogleDriveBackupVaultDialog(
             val ok = storage.exportBackupToUri(it, json)
             Toast.makeText(
                 context,
-                if (ok) "Backup saved to Google Drive!" else "Export failed",
+                if (ok) "✓ Exported backup smoothly!" else "Export failed",
                 Toast.LENGTH_LONG
             ).show()
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
+    val manualImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
             val content = storage.readBackupFromUri(it)
-            if (content != null && vm.restoreFromJsonString(content)) {
-                vm.persistStateAsync(context)
-                ReminderScheduler.rescheduleAllSavedAlarms(context)
-                Toast.makeText(context, "Backup restored & alarms re-armed!", Toast.LENGTH_LONG).show()
+            if (content != null) {
+                vm.safeRestoreWithSafetySnapshot(context, content, "Backup File")
             } else {
-                Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Could not read selected file", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.BgCard,
-        title = {
-            Text("☁️ Atomic Data Center & Backup", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    color = AppColors.MintGlow.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(0.9.dp, AppColors.MintGlow.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = AppColors.BgDeep,
+            shape = RoundedCornerShape(30.dp),
+            border = BorderStroke(1.2.dp, AppColors.MintGlow.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = AppColors.MintGlow,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(24.dp))
                         Column {
                             Text(
-                                text = "LOCAL CRASH-PROOF DATA VAULT",
-                                color = AppColors.MintGlow,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                text = "AUTO-SYNC & TIME MACHINE",
+                                color = AppColors.TextPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
                             )
                             Text(
                                 text = vm.storageHealthText.value,
-                                color = AppColors.TextPrimary,
-                                fontSize = 12.sp,
+                                color = AppColors.MintGlow,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.TextSecondary)
+                    }
                 }
 
-                Text(
-                    text = "All habits, notes, Mini-Wins, goals, Top-3 contracts, If-Then rules, Brain Mood themes, tasks, and journal entries are atomically staged with rolling .bak recovery.",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Google Email") },
-                    singleLine = true,
+                // 1. ZERO-FRICTION AUTOMATED CLOUD/FILE SYNC CARD
+                StudioGlassCard(
+                    cornerRadius = 22.dp,
+                    accentColor = if (isLinked) AppColors.MintGlow else AppColors.CyberCyan,
+                    accentAlpha = 0.72f,
                     modifier = Modifier.fillMaxWidth()
-                )
-                Text("Last Sync: ${vm.lastCloudBackup.value}", color = AppColors.MintGlow, fontSize = 12.sp)
-
-                OutlinedButton(
-                    onClick = { exportLauncher.launch("AlphaStudio_v10_Backup.json") },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, AppColors.MintGlow)
                 ) {
-                    Icon(Icons.Default.CloudUpload, contentDescription = null, tint = AppColors.MintGlow)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Export to Google Drive", color = AppColors.MintGlow)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isLinked) "☁️ AUTO-SYNC LINKED ✓" else "☁️ LINK AUTOMATIC CLOUD SYNC",
+                                    color = if (isLinked) AppColors.MintGlow else AppColors.CyberCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.7.sp
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (isLinked) vm.linkedAutoBackupName.value else "Link once to Google Drive or Documents",
+                                    color = AppColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = vm.autoSyncStatusText.value,
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            Switch(
+                                checked = vm.autoCloudSync.value,
+                                onCheckedChange = {
+                                    vm.autoCloudSync.value = it
+                                    vm.persistStateAsync(context)
+                                }
+                            )
+                        }
+
+                        Text(
+                            text = "When linked, every habit, note, goal, and task update silently syncs in the background without ever opening a file picker again.",
+                            color = AppColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+
+                        if (!isLinked) {
+                            Button(
+                                onClick = { linkAutoSyncLauncher.launch("AlphaStudio_AutoBackup.json") },
+                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Link, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Link Auto-Sync File (Google Drive / Local)", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { vm.syncNowToLinkedBackup(context) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = if (vm.isSyncingCloud.value) "Syncing..." else "Sync Now",
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { vm.restoreFromLinkedBackup(context) },
+                                    border = BorderStroke(1.dp, AppColors.CyberCyan),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Restore Linked", color = AppColors.CyberCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                TextButton(onClick = { linkAutoSyncLauncher.launch("AlphaStudio_AutoBackup.json") }) {
+                                    Text("Change Linked File", color = AppColors.Platinum, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { vm.unlinkAutoSyncBackup(context) }) {
+                                    Icon(Icons.Default.LinkOff, contentDescription = null, tint = AppColors.CrimsonRose, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Unlink", color = AppColors.CrimsonRose, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, AppColors.CyberCyan)
+                // 2. AUTOMATIC 7-DAY TIME-MACHINE SNAPSHOTS (1-TAP INSTANT RESTORE)
+                StudioGlassCard(
+                    cornerRadius = 22.dp,
+                    accentColor = AppColors.SolarGold,
+                    accentAlpha = 0.55f,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.CloudDownload, contentDescription = null, tint = AppColors.CyberCyan)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Restore from Google Drive", color = AppColors.CyberCyan)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = null, tint = AppColors.SolarGold, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "1-TAP RESTORE SNAPSHOTS (${snapshots.size}/7)",
+                                    color = AppColors.SolarGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Surface(
+                                color = AppColors.SolarGold.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(0.8.dp, AppColors.SolarGold),
+                                modifier = Modifier.studioBounceClick { vm.createLocalSnapshotNow(context) }
+                            ) {
+                                Text(
+                                    text = "+ Save Now",
+                                    color = AppColors.SolarGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Created automatically every day and before any restore. Tap 'Restore' to roll back smoothly in 1 tap.",
+                            color = AppColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+
+                        if (snapshots.isEmpty()) {
+                            Text(
+                                text = "Tap '+ Save Now' to create your first instant restore point.",
+                                color = AppColors.TextMuted,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            snapshots.forEach { snap ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(AppColors.BgSurface)
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = if (snap.isPreRestoreSafety) AppColors.MintGlow.copy(alpha = 0.45f) else AppColors.BorderSubtle,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = snap.timestampLabel,
+                                            color = AppColors.TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp
+                                        )
+                                        Text(
+                                            text = "${snap.summary} • ${snap.sizeKb}",
+                                            color = AppColors.TextSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            color = AppColors.CyberCyan,
+                                            shape = RoundedCornerShape(9.dp),
+                                            modifier = Modifier.studioBounceClick {
+                                                vm.restoreFromLocalSnapshot(context, snap.fileName)
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "Restore",
+                                                color = Color.Black,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { vm.deleteLocalSnapshot(context, snap.fileName) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete Snapshot", tint = AppColors.TextMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. MANUAL PORTABLE EXPORT / IMPORT (For Moving to a New Phone)
+                StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "PORTABLE FILE TRANSFER (NEW DEVICE)",
+                            color = AppColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { manualExportLauncher.launch("AlphaStudio_v11_Backup.json") },
+                                border = BorderStroke(1.dp, AppColors.MintGlow),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CloudUpload, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Export File", color = AppColors.MintGlow, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { manualImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                                border = BorderStroke(1.dp, AppColors.CyberCyan),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CloudDownload, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Import File", color = AppColors.CyberCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    vm.connectedGoogleEmail.value = email.ifBlank { null }
-                    vm.syncToGoogleCloud(context)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow)
-            ) {
-                Text("Save", color = Color.Black, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+    }
 }
