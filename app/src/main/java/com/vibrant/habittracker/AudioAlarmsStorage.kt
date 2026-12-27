@@ -6,23 +6,33 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.OpenableColumns
+import android.provider.Settings
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -46,11 +56,113 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ============================================================================
-// 1. LOW-BATTERY SOUND, AMBIENT SOUNDSCAPE & EXECUTION SFX ENGINE
+// 1. PERMANENT LOCAL MEDIA VAULT (Never Lose Imported Phone Audio or Photos)
+// ============================================================================
+object LocalMediaVault {
+
+    fun importAudioToPrivateVault(context: Context, sourceUriString: String): String {
+        if (sourceUriString.isBlank()) return ""
+        if (sourceUriString.startsWith("file://")) {
+            val existing = File(Uri.parse(sourceUriString).path ?: "")
+            if (existing.exists() && existing.length() > 0L) return sourceUriString
+        }
+        return try {
+            val uri = Uri.parse(sourceUriString)
+            val originalName = queryDisplayName(context, uri)
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .take(48)
+                .ifBlank { "custom_tone.mp3" }
+
+            val soundsDir = File(context.filesDir, "custom_sounds").apply { mkdirs() }
+            val destFile = File(soundsDir, "${System.currentTimeMillis()}_$originalName")
+
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
+            }
+
+            if (destFile.exists() && destFile.length() > 0L) {
+                Uri.fromFile(destFile).toString()
+            } else {
+                sourceUriString
+            }
+        } catch (_: Exception) {
+            sourceUriString
+        }
+    }
+
+    fun importPhotoToPrivateVault(context: Context, sourceUriString: String): String {
+        if (sourceUriString.isBlank()) return ""
+        if (sourceUriString.startsWith("file://")) {
+            val existing = File(Uri.parse(sourceUriString).path ?: "")
+            if (existing.exists() && existing.length() > 0L) return sourceUriString
+        }
+        return try {
+            val uri = Uri.parse(sourceUriString)
+            val photosDir = File(context.filesDir, "vision_photos").apply { mkdirs() }
+            val destFile = File(photosDir, "vision_${System.currentTimeMillis()}.jpg")
+
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
+            }
+
+            if (destFile.exists() && destFile.length() > 0L) {
+                Uri.fromFile(destFile).toString()
+            } else {
+                sourceUriString
+            }
+        } catch (_: Exception) {
+            sourceUriString
+        }
+    }
+
+    fun getFriendlyDisplayName(context: Context, uriOrPath: String): String {
+        if (uriOrPath.isBlank()) return "Default Studio Alarm"
+        return try {
+            if (uriOrPath.startsWith("file://")) {
+                val rawName = File(Uri.parse(uriOrPath).path ?: "").name
+                // Strip leading timestamp prefix "1735123456789_"
+                val idx = rawName.indexOf('_')
+                if (idx in 8..16 && idx + 1 < rawName.length) {
+                    rawName.substring(idx + 1)
+                } else {
+                    rawName.ifBlank { "Imported Audio" }
+                }
+            } else {
+                queryDisplayName(context, Uri.parse(uriOrPath)).ifBlank { "Imported Audio" }
+            }
+        } catch (_: Exception) {
+            "Imported Audio"
+        }
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String {
+        var name = ""
+        try {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx != -1 && cursor.moveToFirst()) {
+                    name = cursor.getString(idx) ?: ""
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return name
+    }
+}
+
+// ============================================================================
+// 2. STUDIO SOUND ENGINE (Loud & Clear Custom Audio, Synth Chimes & Ambience)
 // ============================================================================
 object CelebrationSoundEngine {
 
     private var activeMediaPlayer: MediaPlayer? = null
+    private var activeLoudnessEnhancer: LoudnessEnhancer? = null
     private var ambientTrack: AudioTrack? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -130,20 +242,7 @@ object CelebrationSoundEngine {
     }
 
     fun getAudioFileName(context: Context, uriString: String): String {
-        if (uriString.isBlank()) return "Default Studio Sound"
-        return try {
-            val uri = Uri.parse(uriString)
-            var name = "Custom Audio"
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (nameIndex != -1 && cursor.moveToFirst()) {
-                    name = cursor.getString(nameIndex) ?: "Custom Audio"
-                }
-            }
-            name
-        } catch (_: Exception) {
-            "Custom Audio File"
-        }
+        return LocalMediaVault.getFriendlyDisplayName(context, uriString)
     }
 
     fun playCustomOrDefaultSound(
@@ -152,12 +251,12 @@ object CelebrationSoundEngine {
         isReminder: Boolean = false,
         isLevelUp: Boolean = false
     ) {
+        val loudBoost = StudioStorageManager(context).getAudioPrefs().loudBoostEnabled
         if (customSoundUri.isNotBlank()) {
             try {
                 stopActiveCustomSound()
                 triggerHaptics(context, isStrong = true)
 
-                val uri = Uri.parse(customSoundUri)
                 val player = MediaPlayer().apply {
                     setAudioAttributes(
                         AudioAttributes.Builder()
@@ -168,11 +267,28 @@ object CelebrationSoundEngine {
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build()
                     )
-                    setDataSource(context, uri)
+                    val uri = Uri.parse(customSoundUri)
+                    if (uri.scheme == "file" && uri.path != null) {
+                        setDataSource(uri.path)
+                    } else {
+                        setDataSource(context, uri)
+                    }
+                    setVolume(1.0f, 1.0f)
                     prepare()
+                    if (loudBoost) {
+                        try {
+                            activeLoudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                                setTargetGain(700) // +7 dB crisp boost
+                                enabled = true
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
                     start()
                     setOnCompletionListener { mp ->
                         try {
+                            activeLoudnessEnhancer?.release()
+                            activeLoudnessEnhancer = null
                             mp.release()
                         } catch (_: Exception) {
                         }
@@ -182,13 +298,12 @@ object CelebrationSoundEngine {
 
                 mainHandler.postDelayed({
                     try {
-                        if (player.isPlaying) {
-                            player.stop()
+                        if (activeMediaPlayer === player) {
+                            stopActiveCustomSound()
                         }
-                        player.release()
                     } catch (_: Exception) {
                     }
-                }, 10_000L)
+                }, 12_000L)
                 return
             } catch (_: Exception) {
             }
@@ -202,6 +317,12 @@ object CelebrationSoundEngine {
     }
 
     fun stopActiveCustomSound() {
+        try {
+            activeLoudnessEnhancer?.release()
+        } catch (_: Exception) {
+        } finally {
+            activeLoudnessEnhancer = null
+        }
         try {
             activeMediaPlayer?.let { player ->
                 if (player.isPlaying) {
@@ -235,20 +356,21 @@ object CelebrationSoundEngine {
         }
         playSynthesizedSequence(
             notes = notes,
-            durationSeconds = if (isLevelUp) 1.15 else 0.90
+            durationSeconds = if (isLevelUp) 1.15 else 0.90,
+            useAlarmUsage = false
         )
     }
 
     fun playMotivationalReminderSound(context: Context) {
         triggerHaptics(context, isStrong = true)
         val chord = listOf(
-            Triple(440.00, 0.00, 0.48),
-            Triple(554.37, 0.11, 0.48),
-            Triple(659.25, 0.22, 0.52),
-            Triple(880.00, 0.33, 0.80),
-            Triple(1108.73, 0.46, 0.85)
+            Triple(523.25, 0.00, 0.42),
+            Triple(659.25, 0.10, 0.45),
+            Triple(783.99, 0.20, 0.48),
+            Triple(1046.50, 0.30, 0.75),
+            Triple(1318.51, 0.42, 0.85)
         )
-        playSynthesizedSequence(notes = chord, durationSeconds = 1.35)
+        playSynthesizedSequence(notes = chord, durationSeconds = 1.35, useAlarmUsage = true)
     }
 
     fun playIgnitionStartSound(context: Context) {
@@ -258,7 +380,7 @@ object CelebrationSoundEngine {
             Triple(523.25, 0.06, 0.26),
             Triple(783.99, 0.13, 0.36)
         )
-        playSynthesizedSequence(notes = notes, durationSeconds = 0.55)
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.55, useAlarmUsage = false)
     }
 
     fun playIgnitionCompleteSound(context: Context) {
@@ -269,7 +391,7 @@ object CelebrationSoundEngine {
             Triple(783.99, 0.14, 0.38),
             Triple(1046.50, 0.22, 0.65)
         )
-        playSynthesizedSequence(notes = notes, durationSeconds = 0.95)
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.95, useAlarmUsage = false)
     }
 
     fun playMiniWinSound(context: Context) {
@@ -278,7 +400,7 @@ object CelebrationSoundEngine {
             Triple(587.33, 0.00, 0.24),
             Triple(880.00, 0.08, 0.40)
         )
-        playSynthesizedSequence(notes = notes, durationSeconds = 0.52)
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.52, useAlarmUsage = false)
     }
 
     fun playStreakRescueSound(context: Context) {
@@ -289,12 +411,44 @@ object CelebrationSoundEngine {
             Triple(659.25, 0.16, 0.36),
             Triple(880.00, 0.24, 0.62)
         )
-        playSynthesizedSequence(notes = notes, durationSeconds = 0.92)
+        playSynthesizedSequence(notes = notes, durationSeconds = 0.92, useAlarmUsage = false)
+    }
+
+    fun buildAlarmChimePcm(sampleRate: Int = 22050, durationSeconds: Double = 2.4): ShortArray {
+        val notes = listOf(
+            Triple(523.25, 0.00, 0.40),
+            Triple(659.25, 0.10, 0.42),
+            Triple(783.99, 0.20, 0.48),
+            Triple(1046.50, 0.32, 0.65),
+            Triple(783.99, 1.15, 0.38),
+            Triple(1046.50, 1.25, 0.45),
+            Triple(1318.51, 1.36, 0.85)
+        )
+        val numSamples = (sampleRate * durationSeconds).toInt()
+        val buffer = ShortArray(numSamples)
+        for (i in 0 until numSamples) {
+            val t = i.toDouble() / sampleRate
+            var sample = 0.0
+            for ((freq, start, dur) in notes) {
+                if (t >= start && t <= start + dur) {
+                    val localT = t - start
+                    val attack = (localT / 0.012).coerceAtMost(1.0)
+                    val decay = exp(-2.9 * localT)
+                    val wave = sin(2.0 * PI * freq * localT) +
+                        0.36 * sin(2.0 * PI * freq * 2.0 * localT) +
+                        0.14 * sin(2.0 * PI * freq * 3.0 * localT)
+                    sample += wave * attack * decay * 0.44
+                }
+            }
+            buffer[i] = (sample.coerceIn(-0.98, 0.98) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return buffer
     }
 
     private fun playSynthesizedSequence(
         notes: List<Triple<Double, Double, Double>>,
-        durationSeconds: Double
+        durationSeconds: Double,
+        useAlarmUsage: Boolean
     ) {
         Thread {
             var track: AudioTrack? = null
@@ -302,6 +456,7 @@ object CelebrationSoundEngine {
                 val sampleRate = 22050
                 val numSamples = (sampleRate * durationSeconds).toInt()
                 val buffer = ShortArray(numSamples)
+                val gain = if (useAlarmUsage) 0.42 else 0.28
 
                 for (i in 0 until numSamples) {
                     val t = i.toDouble() / sampleRate
@@ -310,19 +465,22 @@ object CelebrationSoundEngine {
                         if (t >= start && t <= start + dur) {
                             val localT = t - start
                             val attack = (localT / 0.012).coerceAtMost(1.0)
-                            val decay = exp(-3.6 * localT)
+                            val decay = exp(-3.4 * localT)
                             val wave = sin(2.0 * PI * freq * localT) +
-                                0.30 * sin(2.0 * PI * freq * 2.0 * localT)
-                            sample += wave * attack * decay * 0.26
+                                0.32 * sin(2.0 * PI * freq * 2.0 * localT)
+                            sample += wave * attack * decay * gain
                         }
                     }
-                    buffer[i] = (sample.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
+                    buffer[i] = (sample.coerceIn(-0.96, 0.96) * Short.MAX_VALUE).toInt().toShort()
                 }
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setUsage(
+                                if (useAlarmUsage) AudioAttributes.USAGE_ALARM
+                                else AudioAttributes.USAGE_MEDIA
+                            )
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )
@@ -377,15 +535,583 @@ object CelebrationSoundEngine {
 }
 
 // ============================================================================
-// 2. DOZE-PROOF ALARM SCHEDULER, RECEIVER & BOOT AUTO-RECOVERY
+// 3. STUDIO FOREGROUND ALARM SERVICE (Zero Merging, Loud Boost, Hardware-Key Silence)
+// ============================================================================
+class AlarmSoundForegroundService : Service() {
+
+    companion object {
+        const val CHANNEL_ID_SILENT_ALARM = "alpha_studio_silent_host_v10"
+        const val ACTION_START_ALARM = "com.vibrant.habittracker.ACTION_START_ALARM"
+        const val ACTION_STOP_ALARM = "com.vibrant.habittracker.ACTION_STOP_ALARM"
+
+        @Volatile
+        var isAlarmRinging: Boolean = false
+            private set
+
+        fun stopActiveAlarm(context: Context) {
+            try {
+                val stopIntent = Intent(context, AlarmSoundForegroundService::class.java).apply {
+                    action = ACTION_STOP_ALARM
+                }
+                context.startService(stopIntent)
+            } catch (_: Exception) {
+                try {
+                    context.stopService(Intent(context, AlarmSoundForegroundService::class.java))
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private var mediaPlayer: MediaPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var synthTrack: AudioTrack? = null
+    private var vibrator: Vibrator? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private var hardwareSilenceReceiver: BroadcastReceiver? = null
+    private var volumeObserver: ContentObserver? = null
+    private var initialAlarmVol: Int = -1
+    private var initialMusicVol: Int = -1
+    private var initialRingVol: Int = -1
+    private var startedAtMillis: Long = 0L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoTimeoutRunnable = Runnable {
+        stopAudioAndService(dismissNotification = false)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_ALARM) {
+            stopAudioAndService(dismissNotification = true)
+            return START_NOT_STICKY
+        }
+
+        val itemId = intent?.getStringExtra("EXTRA_ID") ?: UUID.randomUUID().toString()
+        val title = intent?.getStringExtra("EXTRA_TITLE") ?: "Time to Execute!"
+        val quote = intent?.getStringExtra("EXTRA_QUOTE") ?: "Start with just 2 minutes right now."
+        val customSoundUri = intent?.getStringExtra("EXTRA_SOUND_URI") ?: ""
+        val isHabit = intent?.getBooleanExtra("EXTRA_IS_HABIT", true) ?: true
+        val isNudge = intent?.getBooleanExtra("EXTRA_IS_NUDGE", false) ?: false
+
+        // Stop any previous ringing session before launching the new one
+        releasePlaybackOnly()
+        handler.removeCallbacks(autoTimeoutRunnable)
+
+        val audioPrefs = StudioStorageManager(this).getAudioPrefs()
+        val notifId = itemId.hashCode().let { if (it == 0) 1001 else it }
+
+        ensureSilentAlarmChannel()
+        val notification = buildStudioAlarmNotification(
+            notifId = notifId,
+            itemId = itemId,
+            title = title,
+            quote = quote,
+            customSoundUri = customSoundUri,
+            isHabit = isHabit,
+            isNudge = isNudge
+        )
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    notifId,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(notifId, notification)
+            }
+        } catch (_: Exception) {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(notifId, notification)
+            } catch (_: Exception) {
+            }
+        }
+
+        acquireWakeLock()
+        startedAtMillis = System.currentTimeMillis()
+        isAlarmRinging = true
+
+        if (audioPrefs.silenceOnHardwareKeys) {
+            registerHardwareSilenceListeners()
+        }
+
+        startLoudAudioPlayback(customSoundUri, audioPrefs.loudBoostEnabled)
+        if (audioPrefs.vibrateOnAlarm) {
+            startAlarmVibration()
+        }
+
+        // Auto-stop after 40 seconds so battery stays protected if phone is unattended
+        handler.postDelayed(autoTimeoutRunnable, 40_000L)
+        return START_NOT_STICKY
+    }
+
+    private fun ensureSilentAlarmChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val existing = nm.getNotificationChannel(CHANNEL_ID_SILENT_ALARM)
+            if (existing == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID_SILENT_ALARM,
+                    "Alpha Studio Alarms (Managed Audio)",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Silent OS channel so your custom habit & task audio plays cleanly without merging with system sounds"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setBypassDnd(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+                nm.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    private fun buildStudioAlarmNotification(
+        notifId: Int,
+        itemId: String,
+        title: String,
+        quote: String,
+        customSoundUri: String,
+        isHabit: Boolean,
+        isNudge: Boolean
+    ): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("EXTRA_SILENCE_ON_OPEN", true)
+        }
+        val contentPending = PendingIntent.getActivity(
+            this,
+            notifId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Swiping away the notification immediately triggers ACTION_SILENCE!
+        val swipeSilenceIntent = Intent(this, AlarmControlReceiver::class.java).apply {
+            action = AlarmControlReceiver.ACTION_SILENCE
+            putExtra("EXTRA_NOTIF_ID", notifId)
+        }
+        val swipeSilencePending = PendingIntent.getBroadcast(
+            this,
+            notifId + 101,
+            swipeSilenceIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Action 1: Mark Done directly from notification
+        val markDoneIntent = Intent(this, AlarmControlReceiver::class.java).apply {
+            action = AlarmControlReceiver.ACTION_MARK_DONE
+            putExtra("EXTRA_ID", itemId)
+            putExtra("EXTRA_TITLE", title)
+            putExtra("EXTRA_IS_HABIT", isHabit)
+            putExtra("EXTRA_NOTIF_ID", notifId)
+        }
+        val markDonePending = PendingIntent.getBroadcast(
+            this,
+            notifId + 202,
+            markDoneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Action 2: Snooze 10 minutes
+        val snoozeIntent = Intent(this, AlarmControlReceiver::class.java).apply {
+            action = AlarmControlReceiver.ACTION_SNOOZE
+            putExtra("EXTRA_ID", itemId)
+            putExtra("EXTRA_TITLE", title)
+            putExtra("EXTRA_IS_HABIT", isHabit)
+            putExtra("EXTRA_SOUND_URI", customSoundUri)
+            putExtra("EXTRA_NOTIF_ID", notifId)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            this,
+            notifId + 303,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val prefix = when {
+            isNudge -> "🔥 Follow-Up Nudge"
+            isHabit -> "⚡ Alpha Habit"
+            else -> "🎯 Alpha Mission"
+        }
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID_SILENT_ALARM)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("$prefix: $title")
+            .setContentText(quote)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$quote\nPress Volume / Power button or swipe to silence.")
+            )
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSound(null)
+            .setVibrate(longArrayOf(0L))
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(contentPending)
+            .setDeleteIntent(swipeSilencePending)
+            .addAction(0, "🔇 Silence", swipeSilencePending)
+            .addAction(0, "⏰ 10m", snoozePending)
+
+        if (itemId != "alpha_test_alarm") {
+            builder.addAction(0, "✓ Done", markDonePending)
+        }
+
+        return builder.build()
+    }
+
+    private fun startLoudAudioPlayback(customSoundUri: String, loudBoostEnabled: Boolean) {
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        requestAlarmAudioFocus()
+
+        if (customSoundUri.isNotBlank()) {
+            try {
+                val player = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    val uri = Uri.parse(customSoundUri)
+                    if (uri.scheme == "file" && uri.path != null) {
+                        setDataSource(uri.path)
+                    } else {
+                        setDataSource(this@AlarmSoundForegroundService, uri)
+                    }
+                    isLooping = true
+                    setVolume(1.0f, 1.0f)
+                    prepare()
+                    if (loudBoostEnabled) {
+                        try {
+                            loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                                setTargetGain(700) // +7 dB crystal-clear boost
+                                enabled = true
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                    start()
+                }
+                mediaPlayer = player
+                return
+            } catch (_: Exception) {
+                // Fall back seamlessly to loud studio synth alarm
+            }
+        }
+
+        // Loud & clear built-in studio chime loop on USAGE_ALARM
+        Thread {
+            try {
+                val sampleRate = 22050
+                val pcm = CelebrationSoundEngine.buildAlarmChimePcm(sampleRate = sampleRate, durationSeconds = 2.4)
+                if (!isAlarmRinging) return@Thread
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                track.write(pcm, 0, pcm.size)
+                track.setLoopPoints(0, pcm.size, -1)
+                if (loudBoostEnabled) {
+                    try {
+                        loudnessEnhancer = LoudnessEnhancer(track.audioSessionId).apply {
+                            setTargetGain(650)
+                            enabled = true
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                if (isAlarmRinging) {
+                    track.play()
+                    synthTrack = track
+                } else {
+                    track.release()
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    private fun requestAlarmAudioFocus() {
+        try {
+            val am = audioManager ?: return
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setWillPauseWhenDucked(false)
+                .build()
+            audioFocusRequest = req
+            am.requestAudioFocus(req)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startAlarmVibration() {
+        try {
+            vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            val pattern = longArrayOf(0, 320, 240, 320, 620)
+            val amps = intArrayOf(0, 230, 0, 255, 0)
+            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, amps, 0))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun registerHardwareSilenceListeners() {
+        unregisterHardwareSilenceListeners()
+        val am = audioManager ?: (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+        initialAlarmVol = am.getStreamVolume(AudioManager.STREAM_ALARM)
+        initialMusicVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        initialRingVol = am.getStreamVolume(AudioManager.STREAM_RING)
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (System.currentTimeMillis() - startedAtMillis < 380L) return
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF,
+                    "android.media.VOLUME_CHANGED_ACTION" -> {
+                        stopAudioAndService(dismissNotification = false)
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction("android.media.VOLUME_CHANGED_ACTION")
+        }
+        try {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            hardwareSilenceReceiver = receiver
+        } catch (_: Exception) {
+        }
+
+        // Secondary volume ContentObserver for Android 14/15 OEMs that throttle volume broadcasts
+        val observer = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                if (System.currentTimeMillis() - startedAtMillis < 400L) return
+                try {
+                    val curAlarm = am.getStreamVolume(AudioManager.STREAM_ALARM)
+                    val curMusic = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val curRing = am.getStreamVolume(AudioManager.STREAM_RING)
+                    if (curAlarm != initialAlarmVol || curMusic != initialMusicVol || curRing != initialRingVol) {
+                        stopAudioAndService(dismissNotification = false)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        try {
+            contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+            volumeObserver = observer
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterHardwareSilenceListeners() {
+        hardwareSilenceReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        hardwareSilenceReceiver = null
+
+        volumeObserver?.let {
+            try {
+                contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {
+            }
+        }
+        volumeObserver = null
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            releaseWakeLock()
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AlphaStudio:AlarmPlayWakeLock")
+            wakeLock?.acquire(45_000L)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            wakeLock = null
+        }
+    }
+
+    private fun releasePlaybackOnly() {
+        isAlarmRinging = false
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {
+        } finally {
+            loudnessEnhancer = null
+        }
+        try {
+            mediaPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            mediaPlayer = null
+        }
+        try {
+            synthTrack?.let {
+                if (it.playState == AudioTrack.PLAYSTATE_PLAYING) it.stop()
+                it.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            synthTrack = null
+        }
+        try {
+            vibrator?.cancel()
+        } catch (_: Exception) {
+        }
+        try {
+            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        } catch (_: Exception) {
+        } finally {
+            audioFocusRequest = null
+        }
+    }
+
+    private fun stopAudioAndService(dismissNotification: Boolean) {
+        handler.removeCallbacks(autoTimeoutRunnable)
+        unregisterHardwareSilenceListeners()
+        releasePlaybackOnly()
+        releaseWakeLock()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(
+                    if (dismissNotification) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(dismissNotification)
+            }
+        } catch (_: Exception) {
+        }
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(autoTimeoutRunnable)
+        unregisterHardwareSilenceListeners()
+        releasePlaybackOnly()
+        releaseWakeLock()
+        super.onDestroy()
+    }
+}
+
+// ============================================================================
+// 4. NOTIFICATION ACTION & SWIPE-TO-SILENCE RECEIVER
+// ============================================================================
+class AlarmControlReceiver : BroadcastReceiver() {
+
+    companion object {
+        const val ACTION_SILENCE = "com.vibrant.habittracker.ACTION_ALARM_SILENCE"
+        const val ACTION_SNOOZE = "com.vibrant.habittracker.ACTION_ALARM_SNOOZE"
+        const val ACTION_MARK_DONE = "com.vibrant.habittracker.ACTION_ALARM_MARK_DONE"
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val notifId = intent.getIntExtra("EXTRA_NOTIF_ID", -1)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        when (intent.action) {
+            ACTION_SILENCE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                if (notifId != -1) nm.cancel(notifId)
+            }
+
+            ACTION_SNOOZE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                if (notifId != -1) nm.cancel(notifId)
+                val itemId = intent.getStringExtra("EXTRA_ID") ?: return
+                val title = intent.getStringExtra("EXTRA_TITLE") ?: "Reminder"
+                val isHabit = intent.getBooleanExtra("EXTRA_IS_HABIT", true)
+                val soundUri = intent.getStringExtra("EXTRA_SOUND_URI") ?: ""
+                ReminderScheduler.scheduleSnoozeMinutes(context, itemId, title, isHabit, soundUri, minutes = 10)
+                Toast.makeText(context, "⏰ Snoozed \"$title\" for 10 mins", Toast.LENGTH_SHORT).show()
+            }
+
+            ACTION_MARK_DONE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                if (notifId != -1) nm.cancel(notifId)
+                val itemId = intent.getStringExtra("EXTRA_ID") ?: return
+                val title = intent.getStringExtra("EXTRA_TITLE") ?: "Item"
+                val isHabit = intent.getBooleanExtra("EXTRA_IS_HABIT", true)
+                ReminderScheduler.cancelFollowUpNudge(context, itemId)
+
+                val storage = StudioStorageManager(context)
+                val ok = if (isHabit) {
+                    storage.markHabitCompletedFromNotification(itemId)
+                } else {
+                    storage.markTaskCompletedFromNotification(itemId)
+                }
+                if (ok) {
+                    HabitWidgetProvider.updateAllWidgets(context)
+                    TaskWidgetProvider.updateAllTaskWidgets(context)
+                    BrainMoodWidgetProvider.updateAllBrainWidgets(context)
+                    CelebrationSoundEngine.playMiniWinSound(context)
+                    Toast.makeText(context, "✓ Completed \"$title\"!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 5. DOZE-PROOF ALARM SCHEDULER, FOLLOW-UP NUDGES & BOOT AUTO-RECOVERY
 // ============================================================================
 object ReminderScheduler {
 
     private val motivationalQuotes = listOf(
-        "Don't aim for perfection—start a 2-Minute Ignition right now.",
+        "Don't negotiate—start a 2-Minute Ignition right now.",
         "Low energy? Do the 2-Minute Mini-Win version to keep your streak unbroken.",
         "Finish your Top 3 Non-Negotiables first. Everything else is a bonus.",
-        "Action creates motivation. Open the app and knock out the first 120 seconds."
+        "Action creates motivation. Knock out the first 120 seconds now."
     )
 
     fun scheduleReminder(
@@ -417,11 +1143,13 @@ object ReminderScheduler {
 
             scheduleExactMillis(
                 context = context,
+                requestCode = itemId.hashCode(),
                 itemId = itemId,
                 title = title,
                 timeStr = timeStr,
                 isHabit = isHabit,
                 isRecurring = isRecurring,
+                isNudge = false,
                 customSoundUri = customSoundUri,
                 triggerMillis = triggerMillis
             )
@@ -429,27 +1157,94 @@ object ReminderScheduler {
         }
     }
 
-    fun scheduleTestNotificationInSeconds(context: Context, seconds: Int = 5) {
+    fun scheduleSnoozeMinutes(
+        context: Context,
+        itemId: String,
+        title: String,
+        isHabit: Boolean,
+        customSoundUri: String,
+        minutes: Int = 10
+    ) {
+        val triggerMillis = System.currentTimeMillis() + (minutes * 60_000L)
+        scheduleExactMillis(
+            context = context,
+            requestCode = ("snooze_$itemId").hashCode(),
+            itemId = itemId,
+            title = title,
+            timeStr = "",
+            isHabit = isHabit,
+            isRecurring = false,
+            isNudge = true,
+            customSoundUri = customSoundUri,
+            triggerMillis = triggerMillis
+        )
+    }
+
+    fun scheduleFollowUpNudge(
+        context: Context,
+        itemId: String,
+        title: String,
+        isHabit: Boolean,
+        customSoundUri: String,
+        minutesLater: Int = 15
+    ) {
+        val triggerMillis = System.currentTimeMillis() + (minutesLater * 60_000L)
+        scheduleExactMillis(
+            context = context,
+            requestCode = ("nudge_$itemId").hashCode(),
+            itemId = itemId,
+            title = title,
+            timeStr = "",
+            isHabit = isHabit,
+            isRecurring = false,
+            isNudge = true,
+            customSoundUri = customSoundUri,
+            triggerMillis = triggerMillis
+        )
+    }
+
+    fun cancelFollowUpNudge(context: Context, itemId: String) {
+        try {
+            val pi = PendingIntent.getBroadcast(
+                context,
+                ("nudge_$itemId").hashCode(),
+                Intent(context, MotivationReminderReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pi)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun scheduleTestNotificationInSeconds(
+        context: Context,
+        seconds: Int = 5,
+        customSoundUri: String = ""
+    ) {
         val triggerMillis = System.currentTimeMillis() + (seconds * 1000L)
         scheduleExactMillis(
             context = context,
+            requestCode = "alpha_test_alarm".hashCode(),
             itemId = "alpha_test_alarm",
-            title = "Notification Shield Verified!",
+            title = "Studio Alarm & Hardware Silence Test",
             timeStr = "",
             isHabit = true,
             isRecurring = false,
-            customSoundUri = "",
+            isNudge = false,
+            customSoundUri = customSoundUri,
             triggerMillis = triggerMillis
         )
     }
 
     private fun scheduleExactMillis(
         context: Context,
+        requestCode: Int,
         itemId: String,
         title: String,
         timeStr: String,
         isHabit: Boolean,
         isRecurring: Boolean,
+        isNudge: Boolean,
         customSoundUri: String,
         triggerMillis: Long
     ) {
@@ -459,20 +1254,21 @@ object ReminderScheduler {
             putExtra("EXTRA_TIME", timeStr)
             putExtra("EXTRA_IS_HABIT", isHabit)
             putExtra("EXTRA_IS_RECURRING", isRecurring)
+            putExtra("EXTRA_IS_NUDGE", isNudge)
             putExtra("EXTRA_SOUND_URI", customSoundUri)
             putExtra("EXTRA_QUOTE", motivationalQuotes.random())
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            itemId.hashCode(),
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val showAppIntent = PendingIntent.getActivity(
             context,
-            itemId.hashCode() + 7,
+            requestCode + 7,
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -538,8 +1334,8 @@ object ReminderScheduler {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            alarmManager.cancel(pendingIntent)
+            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pendingIntent)
+            cancelFollowUpNudge(context, itemId)
         } catch (_: Exception) {
         }
     }
@@ -584,8 +1380,8 @@ class MotivationReminderReceiver : BroadcastReceiver() {
             var wakeLock: PowerManager.WakeLock? = null
             try {
                 val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AlphaHabit:ReminderWakeLock")
-                wakeLock.acquire(12_000L)
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AlphaHabit:ReminderDispatch")
+                wakeLock.acquire(10_000L)
 
                 val id = intent.getStringExtra("EXTRA_ID") ?: UUID.randomUUID().toString()
                 val title = intent.getStringExtra("EXTRA_TITLE") ?: "Time to Execute!"
@@ -594,56 +1390,50 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                 val customSoundUri = intent.getStringExtra("EXTRA_SOUND_URI") ?: ""
                 val isHabit = intent.getBooleanExtra("EXTRA_IS_HABIT", true)
                 val isRecurring = intent.getBooleanExtra("EXTRA_IS_RECURRING", isHabit)
+                val isNudge = intent.getBooleanExtra("EXTRA_IS_NUDGE", false)
 
-                CelebrationSoundEngine.playCustomOrDefaultSound(
-                    context = context,
-                    customSoundUri = customSoundUri,
-                    isReminder = true
-                )
+                val storage = StudioStorageManager(context)
 
-                val channelId = "alpha_studio_alerts_v9"
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val channel = NotificationChannel(
-                        channelId,
-                        "Alpha Studio Reminders",
-                        NotificationManager.IMPORTANCE_HIGH
-                    ).apply {
-                        description = "Exact habit & mission notifications that survive Doze mode"
-                        enableVibration(true)
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                    }
-                    nm.createNotificationChannel(channel)
+                // Smart Check: If this is a 15-min Follow-Up Nudge and the user ALREADY finished it, stay silent!
+                if (isNudge && id != "alpha_test_alarm" && storage.isItemCompletedToday(id, isHabit)) {
+                    return@Thread
                 }
 
-                val launchIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                // Launch Dedicated Foreground Service (Zero OS Sound Merging + Hardware-Key Silence + Loud Audio)
+                val serviceIntent = Intent(context, AlarmSoundForegroundService::class.java).apply {
+                    action = AlarmSoundForegroundService.ACTION_START_ALARM
+                    putExtra("EXTRA_ID", id)
+                    putExtra("EXTRA_TITLE", title)
+                    putExtra("EXTRA_QUOTE", quote)
+                    putExtra("EXTRA_SOUND_URI", customSoundUri)
+                    putExtra("EXTRA_IS_HABIT", isHabit)
+                    putExtra("EXTRA_IS_NUDGE", isNudge)
                 }
-                val contentPendingIntent = PendingIntent.getActivity(
-                    context,
-                    id.hashCode(),
-                    launchIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
 
-                val notification = NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle(if (isHabit) "⚡ Alpha Habit: $title" else "🎯 Alpha Mission: $title")
-                    .setContentText(quote)
-                    .setStyle(
-                        NotificationCompat.BigTextStyle()
-                            .bigText("$quote\nTap to launch a 2-Minute Ignition or log a Mini-Win!")
+                try {
+                    ContextCompat.startForegroundService(context, serviceIntent)
+                } catch (_: Exception) {
+                    // Safe fallback if OS blocks foreground service start
+                    CelebrationSoundEngine.playCustomOrDefaultSound(context, customSoundUri, isReminder = true)
+                }
+
+                // Schedule smart 15-minute Follow-Up Nudge if enabled & not already a nudge/test
+                val audioPrefs = storage.getAudioPrefs()
+                if (!isNudge && id != "alpha_test_alarm" && audioPrefs.followUpNudgeEnabled) {
+                    ReminderScheduler.scheduleFollowUpNudge(
+                        context = context,
+                        itemId = id,
+                        title = title,
+                        isHabit = isHabit,
+                        customSoundUri = customSoundUri,
+                        minutesLater = 15
                     )
-                    .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setAutoCancel(true)
-                    .setContentIntent(contentPendingIntent)
-                    .build()
+                }
 
-                nm.notify(id.hashCode(), notification)
+                // Keep Brain Mood widget fresh
                 BrainMoodWidgetProvider.updateAllBrainWidgets(context)
 
+                // Re-arm next day's recurring alarm immediately
                 if (isRecurring && timeStr.isNotBlank()) {
                     ReminderScheduler.scheduleReminder(
                         context = context,
@@ -655,14 +1445,10 @@ class MotivationReminderReceiver : BroadcastReceiver() {
                         customSoundUri = customSoundUri
                     )
                 }
-
-                Thread.sleep(2400L)
             } catch (_: Exception) {
             } finally {
                 try {
-                    if (wakeLock?.isHeld == true) {
-                        wakeLock.release()
-                    }
+                    if (wakeLock?.isHeld == true) wakeLock.release()
                 } catch (_: Exception) {
                 }
                 pendingResult.finish()
@@ -690,18 +1476,19 @@ class BootAndAlarmRescheduleReceiver : BroadcastReceiver() {
 }
 
 // ============================================================================
-// 3. HARDENED ATOMIC FILE DATA CENTER (v9.0 + Seamless v8/v7 Auto-Migration)
+// 6. HARDENED ATOMIC FILE DATA CENTER (v10.0 + Seamless v9/v8/v7 Auto-Migration)
 // ============================================================================
 class StudioStorageManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("aura_studio_vault_v2", Context.MODE_PRIVATE)
-    private val primaryVaultFile = File(context.filesDir, "alpha_studio_vault_v9.json")
-    private val backupVaultFile = File(context.filesDir, "alpha_studio_vault_v9.bak")
-    private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v9.tmp")
+    private val primaryVaultFile = File(context.filesDir, "alpha_studio_vault_v10.json")
+    private val backupVaultFile = File(context.filesDir, "alpha_studio_vault_v10.bak")
+    private val tempVaultFile = File(context.filesDir, "alpha_studio_vault_v10.tmp")
 
     // Legacy files for seamless one-time migration
-    private val legacyV8VaultFile = File(context.filesDir, "alpha_studio_vault_v8.json")
-    private val legacyV8BackupFile = File(context.filesDir, "alpha_studio_vault_v8.bak")
+    private val legacyV9File = File(context.filesDir, "alpha_studio_vault_v9.json")
+    private val legacyV9Bak = File(context.filesDir, "alpha_studio_vault_v9.bak")
+    private val legacyV8File = File(context.filesDir, "alpha_studio_vault_v8.json")
 
     companion object {
         private val fileIoLock = Any()
@@ -718,6 +1505,8 @@ class StudioStorageManager(private val context: Context) {
         perfectTopThreeDays: Int = 0,
         frictionLogs: List<FrictionLog> = emptyList(),
         ifThenRules: List<IfThenRule> = emptyList(),
+        studioEnvironment: StudioEnvironment = StudioEnvironment.AUTO_LIVING_SKY,
+        audioPrefs: StudioAudioPrefs = StudioAudioPrefs(),
         googleEmail: String?,
         autoBackup: Boolean,
         readingTheme: SanctuaryReadingTheme = SanctuaryReadingTheme.WARM_SEPIA,
@@ -759,6 +1548,11 @@ class StudioStorageManager(private val context: Context) {
             .putString("reading_theme", readingTheme.name)
             .putFloat("reading_font_scale", readingFontScale)
             .putString("brain_widget_color_pref", brainWidgetColorPref.name)
+            .putString("studio_environment", studioEnvironment.name)
+            .putBoolean("audio_loud_boost", audioPrefs.loudBoostEnabled)
+            .putBoolean("audio_hw_silence", audioPrefs.silenceOnHardwareKeys)
+            .putBoolean("audio_followup_nudge", audioPrefs.followUpNudgeEnabled)
+            .putBoolean("audio_vibrate_alarm", audioPrefs.vibrateOnAlarm)
             .putString("last_saved_time", nowFormatted)
             .apply()
 
@@ -807,29 +1601,25 @@ class StudioStorageManager(private val context: Context) {
         }
     }
 
-    /**
-     * Self-healing read pipeline:
-     * v9 Primary -> v9 .bak -> v8 Primary -> v8 .bak -> v7 SharedPreferences.
-     */
     fun getSavedJson(): String? {
         synchronized(fileIoLock) {
             readValidatedFile(primaryVaultFile)?.let { return it }
-
             readValidatedFile(backupVaultFile)?.let { recovered ->
                 writeJsonAtomically(recovered)
                 return recovered
             }
-
-            readValidatedFile(legacyV8VaultFile)?.let { migratedV8 ->
+            readValidatedFile(legacyV9File)?.let { migratedV9 ->
+                writeJsonAtomically(migratedV9)
+                return migratedV9
+            }
+            readValidatedFile(legacyV9Bak)?.let { migratedV9Bak ->
+                writeJsonAtomically(migratedV9Bak)
+                return migratedV9Bak
+            }
+            readValidatedFile(legacyV8File)?.let { migratedV8 ->
                 writeJsonAtomically(migratedV8)
                 return migratedV8
             }
-
-            readValidatedFile(legacyV8BackupFile)?.let { migratedV8Bak ->
-                writeJsonAtomically(migratedV8Bak)
-                return migratedV8Bak
-            }
-
             val legacyJson = prefs.getString("master_state_json", null)
             if (!legacyJson.isNullOrBlank()) {
                 try {
@@ -861,7 +1651,7 @@ class StudioStorageManager(private val context: Context) {
             "Initializing"
         }
         val backupStatus = if (backupVaultFile.exists()) "Auto-Backup Ready ✓" else "First Save Pending"
-        return "Atomic File Vault v9 ($sizeKb) • $backupStatus"
+        return "Atomic File Vault v10 ($sizeKb) • $backupStatus"
     }
 
     fun getGoogleEmail(): String? = prefs.getString("google_email", null)
@@ -883,6 +1673,85 @@ class StudioStorageManager(private val context: Context) {
         val raw = prefs.getString("brain_widget_color_pref", "AUTO_DYNAMIC") ?: "AUTO_DYNAMIC"
         return runCatching { BrainWidgetColorPref.valueOf(raw) }
             .getOrDefault(BrainWidgetColorPref.AUTO_DYNAMIC)
+    }
+
+    fun getStudioEnvironment(): StudioEnvironment {
+        val raw = prefs.getString("studio_environment", "AUTO_LIVING_SKY") ?: "AUTO_LIVING_SKY"
+        return runCatching { StudioEnvironment.valueOf(raw) }
+            .getOrDefault(StudioEnvironment.AUTO_LIVING_SKY)
+    }
+
+    fun getAudioPrefs(): StudioAudioPrefs {
+        return StudioAudioPrefs(
+            loudBoostEnabled = prefs.getBoolean("audio_loud_boost", true),
+            silenceOnHardwareKeys = prefs.getBoolean("audio_hw_silence", true),
+            followUpNudgeEnabled = prefs.getBoolean("audio_followup_nudge", true),
+            vibrateOnAlarm = prefs.getBoolean("audio_vibrate_alarm", true)
+        )
+    }
+
+    fun isItemCompletedToday(itemId: String, isHabit: Boolean): Boolean {
+        val today = LocalDate.now()
+        return if (isHabit) {
+            loadHabitsOnly().find { it.id == itemId }?.isCompletedOn(today) == true
+        } else {
+            loadTasksOnly().find { it.id == itemId }?.isCompleted == true
+        }
+    }
+
+    fun markHabitCompletedFromNotification(habitId: String): Boolean {
+        val jsonStr = getSavedJson() ?: return false
+        return try {
+            val root = JSONObject(jsonStr)
+            val todayKey = LocalDate.now().toString()
+            val habitsArr = root.optJSONArray("habits") ?: return false
+            var found = false
+            for (i in 0 until habitsArr.length()) {
+                val o = habitsArr.getJSONObject(i)
+                if (o.optString("id") == habitId) {
+                    val target = o.optDouble("targetValue", 1.0)
+                    val logsObj = o.optJSONObject("logs") ?: JSONObject()
+                    logsObj.put(todayKey, target)
+                    o.put("logs", logsObj)
+                    found = true
+                    break
+                }
+            }
+            if (found) {
+                root.put("xp", root.optInt("xp", 520) + 35)
+                writeJsonAtomically(root.toString())
+            }
+            found
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun markTaskCompletedFromNotification(taskId: String): Boolean {
+        val jsonStr = getSavedJson() ?: return false
+        return try {
+            val root = JSONObject(jsonStr)
+            val todayStr = LocalDate.now().toString()
+            val todosArr = root.optJSONArray("todos") ?: return false
+            var found = false
+            for (i in 0 until todosArr.length()) {
+                val o = todosArr.getJSONObject(i)
+                if (o.optString("id") == taskId) {
+                    o.put("isCompleted", true)
+                    o.put("lastCompletedDate", todayStr)
+                    o.put("renewalStreak", o.optInt("renewalStreak", 0) + 1)
+                    found = true
+                    break
+                }
+            }
+            if (found) {
+                root.put("xp", root.optInt("xp", 520) + 25)
+                writeJsonAtomically(root.toString())
+            }
+            found
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun loadHabitsOnly(): List<Habit> {
@@ -912,6 +1781,8 @@ class StudioStorageManager(private val context: Context) {
                             .getOrDefault(TimeOfDay.ANYTIME),
                         habitStackingCue = o.optString("habitStackingCue", ""),
                         miniVersion = o.optString("miniVersion", ""),
+                        notes = o.optString("notes", ""),
+                        photoUri = o.optString("photoUri", ""),
                         type = runCatching { HabitType.valueOf(o.optString("type")) }
                             .getOrDefault(HabitType.CHECKLIST),
                         colorHex = o.optLong("colorHex", 0xFF34D399),
@@ -1012,6 +1883,7 @@ class StudioStorageManager(private val context: Context) {
 
             if (completedHabitTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 35)
+                ReminderScheduler.cancelFollowUpNudge(context, habitId)
             }
             writeJsonAtomically(root.toString())
             return completedHabitTitle?.let { it to soundUri }
@@ -1046,6 +1918,7 @@ class StudioStorageManager(private val context: Context) {
 
             if (newlyCompletedTitle != null) {
                 root.put("xp", root.optInt("xp", 520) + 25)
+                ReminderScheduler.cancelFollowUpNudge(context, taskId)
             }
             writeJsonAtomically(root.toString())
             return newlyCompletedTitle?.let { it to soundUri }
@@ -1093,7 +1966,7 @@ class StudioStorageManager(private val context: Context) {
         notes: List<NotebookEntry>
     ): JSONObject {
         val root = JSONObject()
-        root.put("schemaVersion", 11)
+        root.put("schemaVersion", 12)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("xp", xp)
         root.put("streakShields", streakShields)
@@ -1142,6 +2015,8 @@ class StudioStorageManager(private val context: Context) {
                     put("timeOfDay", h.timeOfDay.name)
                     put("habitStackingCue", h.habitStackingCue)
                     put("miniVersion", h.miniVersion)
+                    put("notes", h.notes)
+                    put("photoUri", h.photoUri)
                     put("type", h.type.name)
                     put("colorHex", h.colorHex)
                     put("targetValue", h.targetValue.toDouble())
@@ -1214,6 +2089,7 @@ class StudioStorageManager(private val context: Context) {
                     put("emoji", g.emoji)
                     put("category", g.category)
                     put("description", g.description)
+                    put("photoUri", g.photoUri)
                     put("deadlineIso", g.deadlineIso)
                     put("targetValue", g.targetValue.toDouble())
                     put("currentValue", g.currentValue.toDouble())
