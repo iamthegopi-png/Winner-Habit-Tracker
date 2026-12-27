@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
@@ -112,8 +113,100 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // ============================================================================
-// 1. DEFAULT GENERAL NOTIFICATION SOUND STUDIO COMPONENT
+// 1. HARDWARE-KEY AUTO-SNOOZE & DEFAULT GENERAL NOTIFICATION TONE CARDS
 // ============================================================================
+@Composable
+fun HardwareAutoSnoozeControlCard(vm: HabitTrackerViewModel) {
+    val context = LocalContext.current
+    val prefs = vm.audioPrefs.value
+    val snoozeChoices = listOf(5, 10, 15, 20, 30)
+
+    StudioGlassCard(
+        cornerRadius = 22.dp,
+        accentColor = AppColors.CyberCyan,
+        accentAlpha = 0.62f,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.Snooze, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "POWER / VOLUME SILENCE & AUTO-SNOOZE",
+                    color = AppColors.CyberCyan,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.7.sp
+                )
+            }
+
+            AudioToggleSettingRow(
+                title = "🔇 Silence on Power / Volume Button",
+                subtitle = "Pressing Power or Volume Up/Down instantly mutes ringing audio & vibration",
+                checked = prefs.silenceOnHardwareKeys,
+                onCheckedChange = {
+                    vm.updateAudioPrefs(context, prefs.copy(silenceOnHardwareKeys = it))
+                }
+            )
+
+            AudioToggleSettingRow(
+                title = "⏰ Auto-Snooze on Power / Volume Press",
+                subtitle = "Silences and rings again in ${prefs.hardwareSnoozeMinutes} mins unless you finish the item",
+                checked = prefs.autoSnoozeOnHardwareKey,
+                onCheckedChange = {
+                    vm.updateAudioPrefs(context, prefs.copy(autoSnoozeOnHardwareKey = it))
+                }
+            )
+
+            if (prefs.autoSnoozeOnHardwareKey) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "SNOOZE INTERVAL (RINGS AGAIN AFTER)",
+                        color = AppColors.TextSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        snoozeChoices.forEach { mins ->
+                            val selected = prefs.hardwareSnoozeMinutes == mins
+                            Surface(
+                                color = if (selected) AppColors.CyberCyan else AppColors.BgSurface,
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(
+                                    width = if (selected) 1.2.dp else 0.8.dp,
+                                    color = if (selected) AppColors.CyberCyan else AppColors.BorderSubtle
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .studioBounceClick {
+                                        vm.setHardwareSnoozeMinutes(context, mins)
+                                    }
+                            ) {
+                                Text(
+                                    text = "${mins}m",
+                                    color = if (selected) Color.Black else AppColors.TextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
     val context = LocalContext.current
@@ -372,7 +465,7 @@ fun StudioEnvironmentAndAudioModal(
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "Living atmospheres & customizable default notification tone",
+                                text = "Atmospheres, default tone & hardware auto-snooze",
                                 color = AppColors.TextSecondary,
                                 fontSize = 11.sp
                             )
@@ -383,8 +476,13 @@ fun StudioEnvironmentAndAudioModal(
                     }
                 }
 
+                // 1. Hardware Button Silence & Auto-Snooze (5/10/15/20/30m)
+                HardwareAutoSnoozeControlCard(vm = vm)
+
+                // 2. Customizable Default General Notification Tone
                 DefaultGeneralNotificationToneCard(vm = vm)
 
+                // 3. Living Studio Environments
                 StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -463,6 +561,7 @@ fun StudioEnvironmentAndAudioModal(
                     }
                 }
 
+                // 4. Studio Audio Enhancements & Live Test
                 StudioGlassCard(
                     cornerRadius = 22.dp,
                     accentColor = AppColors.MintGlow,
@@ -479,7 +578,7 @@ fun StudioEnvironmentAndAudioModal(
                         ) {
                             Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(18.dp))
                             Text(
-                                text = "PRO ALARM & SILENCE ENGINE",
+                                text = "PRO AUDIO & ACCOUNTABILITY ENGINE",
                                 color = AppColors.MintGlow,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -497,17 +596,8 @@ fun StudioEnvironmentAndAudioModal(
                         )
 
                         AudioToggleSettingRow(
-                            title = "🔇 Hardware-Key & Swipe Silence",
-                            subtitle = "Press Volume Up/Down, Power button, or swipe notification to stop sound",
-                            checked = prefs.silenceOnHardwareKeys,
-                            onCheckedChange = {
-                                vm.updateAudioPrefs(context, prefs.copy(silenceOnHardwareKeys = it))
-                            }
-                        )
-
-                        AudioToggleSettingRow(
-                            title = "🔥 15-Min Accountability Follow-Up",
-                            subtitle = "Re-nudges you in 15m if you haven't checked off the habit/task yet",
+                            title = "🔥 Automatic Follow-Up Nudge (${prefs.hardwareSnoozeMinutes}m)",
+                            subtitle = "Re-nudges you automatically if you ignore a reminder without finishing",
                             checked = prefs.followUpNudgeEnabled,
                             onCheckedChange = {
                                 vm.updateAudioPrefs(context, prefs.copy(followUpNudgeEnabled = it))
@@ -538,7 +628,7 @@ fun StudioEnvironmentAndAudioModal(
                                     )
                                     Toast.makeText(
                                         context,
-                                        "🔔 5s Default Tone Alarm armed! Test Volume/Power or Swipe to silence.",
+                                        "🔔 5s Alarm armed! Press Power or Volume to test silence + ${prefs.hardwareSnoozeMinutes}m auto-snooze.",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 },
@@ -546,7 +636,7 @@ fun StudioEnvironmentAndAudioModal(
                                 shape = RoundedCornerShape(13.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("🔔 5s Default Test", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                Text("🔔 5s Snooze Test", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                             }
 
                             OutlinedButton(
@@ -1160,7 +1250,7 @@ fun AddIfThenRuleDialog(
 }
 
 // ============================================================================
-// 4. NOTIFICATION, BATTERY & ZERO-MERGE AUDIO SHIELD DIALOG
+// 4. NOTIFICATION, BATTERY, AUTO-SNOOZE & ZERO-MERGE AUDIO SHIELD DIALOG
 // ============================================================================
 @SuppressLint("BatteryLife")
 @Composable
@@ -1197,7 +1287,7 @@ fun NotificationAndBatteryShieldDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🛡️ Notification & Audio Shield",
+                        text = "🛡️ Notification & Snooze Shield",
                         color = AppColors.TextPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -1207,6 +1297,10 @@ fun NotificationAndBatteryShieldDialog(
                     }
                 }
 
+                // Hardware Button Auto-Snooze (5/10/15/20/30m)
+                HardwareAutoSnoozeControlCard(vm = vm)
+
+                // Default General Notification Tone Picker
                 DefaultGeneralNotificationToneCard(vm = vm)
 
                 ShieldCheckItemRow(
@@ -1269,15 +1363,8 @@ fun NotificationAndBatteryShieldDialog(
                 )
 
                 AudioToggleSettingRow(
-                    title = "🔇 Volume / Power / Swipe Silence",
-                    subtitle = "Instantly mute alarm sound with physical keys or swipe",
-                    checked = prefs.silenceOnHardwareKeys,
-                    onCheckedChange = { vm.updateAudioPrefs(context, prefs.copy(silenceOnHardwareKeys = it)) }
-                )
-
-                AudioToggleSettingRow(
-                    title = "🔥 15m Accountability Nudge",
-                    subtitle = "Auto follow-up reminder if still not done after 15 mins",
+                    title = "🔥 Auto Follow-Up Nudge (${prefs.hardwareSnoozeMinutes}m)",
+                    subtitle = "Re-reminds you automatically if still unfinished",
                     checked = prefs.followUpNudgeEnabled,
                     onCheckedChange = { vm.updateAudioPrefs(context, prefs.copy(followUpNudgeEnabled = it)) }
                 )
@@ -1318,7 +1405,7 @@ fun NotificationAndBatteryShieldDialog(
                             ReminderScheduler.scheduleTestNotificationInSeconds(context, 5, "")
                             Toast.makeText(
                                 context,
-                                "🔔 5s Default Tone Alarm armed! Test Volume/Power or swipe to silence.",
+                                "🔔 5s Alarm armed! Press Power/Volume to test silence + ${prefs.hardwareSnoozeMinutes}m snooze.",
                                 Toast.LENGTH_LONG
                             ).show()
                         },
@@ -1405,7 +1492,7 @@ fun CustomAudioPickerRow(
         uri?.let {
             val cachedLocalUri = LocalMediaVault.importAudioToPrivateVault(context, it.toString())
             onSoundSelected(cachedLocalUri)
-            Toast.makeText(context, "🎵 Saved permanently to offline Audio Vault!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "🎵 Saved to Audio Vault & included in .zip backups!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2904,7 +2991,7 @@ fun StatBox(
 }
 
 // ============================================================================
-// 8. SMOOTH AUTOMATED BACKUP & 1-TAP TIME-MACHINE RESTORE VAULT
+// 8. FULL MEDIA-BUNDLED (.ZIP) AUTO-SYNC & TIME-MACHINE RESTORE VAULT
 // ============================================================================
 @Composable
 fun GoogleDriveBackupVaultDialog(
@@ -2912,7 +2999,6 @@ fun GoogleDriveBackupVaultDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val storage = remember { StudioStorageManager(context) }
     val isLinked = !vm.linkedAutoBackupUri.value.isNullOrBlank()
     val snapshots = vm.localSnapshots
 
@@ -2921,36 +3007,21 @@ fun GoogleDriveBackupVaultDialog(
     }
 
     val linkAutoSyncLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         uri?.let { vm.linkAutoSyncBackup(context, it) }
     }
 
     val manualExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
-        uri?.let {
-            val json = vm.buildBackupJsonNow(context)
-            val ok = storage.exportBackupToUri(it, json)
-            Toast.makeText(
-                context,
-                if (ok) "✓ Exported backup smoothly!" else "Export failed",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        uri?.let { vm.exportFullBackupToUri(context, it) }
     }
 
     val manualImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        uri?.let {
-            val content = storage.readBackupFromUri(it)
-            if (content != null) {
-                vm.safeRestoreWithSafetySnapshot(context, content, "Backup File")
-            } else {
-                Toast.makeText(context, "Could not read selected file", Toast.LENGTH_SHORT).show()
-            }
-        }
+        uri?.let { vm.restoreFromExternalUri(context, it) }
     }
 
     Dialog(
@@ -2984,9 +3055,9 @@ fun GoogleDriveBackupVaultDialog(
                         Icon(Icons.Default.CloudSync, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(24.dp))
                         Column {
                             Text(
-                                text = "AUTO-SYNC & TIME MACHINE",
+                                text = "FULL MEDIA AUTO-SYNC VAULT",
                                 color = AppColors.TextPrimary,
-                                fontSize = 17.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp
                             )
@@ -3003,7 +3074,38 @@ fun GoogleDriveBackupVaultDialog(
                     }
                 }
 
-                // 1. ZERO-FRICTION AUTOMATED CLOUD/FILE SYNC CARD
+                // Live Media Vault Contents Banner
+                Surface(
+                    color = AppColors.ElectricViolet.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.8.dp, AppColors.ElectricViolet.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "BUNDLED IN EVERY .ZIP BACKUP",
+                                color = AppColors.ElectricViolet,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.6.sp
+                            )
+                            Text(
+                                text = "Data + Settings + ${vm.mediaVaultSummary.value}",
+                                color = AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text("🎵🖼️", fontSize = 18.sp)
+                    }
+                }
+
+                // 1. ZERO-FRICTION AUTOMATED CLOUD/FILE .ZIP SYNC CARD
                 StudioGlassCard(
                     cornerRadius = 22.dp,
                     accentColor = if (isLinked) AppColors.MintGlow else AppColors.CyberCyan,
@@ -3021,7 +3123,7 @@ fun GoogleDriveBackupVaultDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isLinked) "☁️ AUTO-SYNC LINKED ✓" else "☁️ LINK AUTOMATIC CLOUD SYNC",
+                                    text = if (isLinked) "☁️ AUTO-SYNC .ZIP LINKED ✓" else "☁️ LINK AUTOMATIC FULL BACKUP",
                                     color = if (isLinked) AppColors.MintGlow else AppColors.CyberCyan,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -3053,7 +3155,7 @@ fun GoogleDriveBackupVaultDialog(
                         }
 
                         Text(
-                            text = "When linked, every habit, note, goal, and task update silently syncs in the background without ever opening a file picker again.",
+                            text = "Silently packs your habits, tasks, notes, preferences, uploaded notification sounds, and uploaded photos into one .zip file on every update.",
                             color = AppColors.TextSecondary,
                             fontSize = 11.5.sp,
                             lineHeight = 16.sp
@@ -3061,14 +3163,14 @@ fun GoogleDriveBackupVaultDialog(
 
                         if (!isLinked) {
                             Button(
-                                onClick = { linkAutoSyncLauncher.launch("AlphaStudio_AutoBackup.json") },
+                                onClick = { linkAutoSyncLauncher.launch("AlphaStudio_FullBackup.zip") },
                                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.Link, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Link Auto-Sync File (Google Drive / Local)", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                Text("Link Auto-Sync .ZIP (Google Drive / Local)", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                             }
                         } else {
                             Row(
@@ -3102,7 +3204,7 @@ fun GoogleDriveBackupVaultDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                TextButton(onClick = { linkAutoSyncLauncher.launch("AlphaStudio_AutoBackup.json") }) {
+                                TextButton(onClick = { linkAutoSyncLauncher.launch("AlphaStudio_FullBackup.zip") }) {
                                     Text("Change Linked File", color = AppColors.Platinum, fontSize = 11.sp)
                                 }
                                 TextButton(onClick = { vm.unlinkAutoSyncBackup(context) }) {
@@ -3115,7 +3217,7 @@ fun GoogleDriveBackupVaultDialog(
                     }
                 }
 
-                // 2. AUTOMATIC 7-DAY TIME-MACHINE SNAPSHOTS (1-TAP INSTANT RESTORE)
+                // 2. AUTOMATIC 7-DAY FULL MEDIA SNAPSHOTS (1-TAP INSTANT RESTORE)
                 StudioGlassCard(
                     cornerRadius = 22.dp,
                     accentColor = AppColors.SolarGold,
@@ -3137,7 +3239,7 @@ fun GoogleDriveBackupVaultDialog(
                             ) {
                                 Icon(Icons.Default.History, contentDescription = null, tint = AppColors.SolarGold, modifier = Modifier.size(18.dp))
                                 Text(
-                                    text = "1-TAP RESTORE SNAPSHOTS (${snapshots.size}/7)",
+                                    text = "1-TAP MEDIA SNAPSHOTS (${snapshots.size}/7)",
                                     color = AppColors.SolarGold,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -3160,7 +3262,7 @@ fun GoogleDriveBackupVaultDialog(
                         }
 
                         Text(
-                            text = "Created automatically every day and before any restore. Tap 'Restore' to roll back smoothly in 1 tap.",
+                            text = "Full .zip archives created automatically each day (and before any restore), including all uploaded sounds & photos.",
                             color = AppColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -3238,14 +3340,14 @@ fun GoogleDriveBackupVaultDialog(
                     }
                 }
 
-                // 3. MANUAL PORTABLE EXPORT / IMPORT (For Moving to a New Phone)
+                // 3. MANUAL PORTABLE FULL-MEDIA TRANSFER (NEW DEVICE)
                 StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "PORTABLE FILE TRANSFER (NEW DEVICE)",
+                            text = "PORTABLE ARCHIVE TRANSFER (.ZIP OR LEGACY .JSON)",
                             color = AppColors.TextSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -3256,24 +3358,26 @@ fun GoogleDriveBackupVaultDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { manualExportLauncher.launch("AlphaStudio_v11_Backup.json") },
+                                onClick = { manualExportLauncher.launch("AlphaStudio_v12_FullBackup.zip") },
                                 border = BorderStroke(1.dp, AppColors.MintGlow),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.CloudUpload, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Export File", color = AppColors.MintGlow, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Export .ZIP", color = AppColors.MintGlow, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
-                                onClick = { manualImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onClick = {
+                                    manualImportLauncher.launch(arrayOf("application/zip", "application/json", "*/*"))
+                                },
                                 border = BorderStroke(1.dp, AppColors.CyberCyan),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.CloudDownload, contentDescription = null, tint = AppColors.CyberCyan, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Import File", color = AppColors.CyberCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Restore File", color = AppColors.CyberCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
