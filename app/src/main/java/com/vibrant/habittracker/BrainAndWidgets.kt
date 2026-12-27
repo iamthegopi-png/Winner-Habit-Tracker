@@ -15,17 +15,42 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import android.graphics.Color as AColor
 
+// Type-safe ARGB converter (prevents Kotlin Long-vs-Int hex mismatches)
+private fun argb(hex: Long): Int = hex.toInt()
+
 // ============================================================================
-// 1. BRAIN MOOD CALCULATOR & NEURAL TELEMETRY
+// 1. AETHER NEURAL TELEMETRY & PSYCHOLOGICAL URGENCY CALCULATOR
 // ============================================================================
 object BrainMoodCalculator {
+
+    fun formatMidnightUrgency(
+        remaining: Int,
+        peakStreak: Int,
+        nowTime: LocalTime = LocalTime.now()
+    ): String {
+        if (remaining <= 0) return "👑 Crown Day Locked In"
+        val minsLeft = ((23 - nowTime.hour) * 60 + (60 - nowTime.minute)).coerceAtLeast(1)
+        val hrs = minsLeft / 60
+        val mins = minsLeft % 60
+        val timeStr = if (hrs > 0) "${hrs}h${mins}m left" else "${mins}m left!"
+        return when {
+            peakStreak >= 3 && nowTime.hour >= 18 -> "⏳ $timeStr • Protect 🔥${peakStreak}d!"
+            nowTime.hour >= 20 -> "⚠️ $timeStr • Finish $remaining now"
+            else -> "⏳ $timeStr • $remaining to Crown Day"
+        }
+    }
 
     fun evaluate(
         habits: List<Habit>,
@@ -61,7 +86,6 @@ object BrainMoodCalculator {
             hour >= 18 && ratio < 0.40f -> BrainMoodState.ROTTEN_SAD
             ratio >= 0.50f -> BrainMoodState.FOCUSED_GOOD
             hour < 14 && ratio >= 0.20f -> BrainMoodState.FOCUSED_GOOD
-            hour >= 15 && ratio < 0.50f -> BrainMoodState.TIRED_SLIPPING
             else -> BrainMoodState.TIRED_SLIPPING
         }
 
@@ -75,7 +99,7 @@ object BrainMoodCalculator {
             tasksDone = tasksDone,
             tasksTotal = tasksTotal,
             peakStreak = peakStreak,
-            hour = hour,
+            nowTime = nowTime,
             colorPref = colorPref,
             surfaceStyle = surfaceStyle
         )
@@ -88,13 +112,13 @@ object BrainMoodCalculator {
     ): BrainMoodSnapshot {
         return when (mood) {
             BrainMoodState.RADIANT_HAPPY ->
-                buildSnapshot(mood, 8, 8, 0, 4, 4, 4, 4, 14, 19, colorPref, surfaceStyle)
+                buildSnapshot(mood, 8, 8, 0, 4, 4, 4, 4, 14, LocalTime.of(19, 30), colorPref, surfaceStyle)
             BrainMoodState.FOCUSED_GOOD ->
-                buildSnapshot(mood, 6, 8, 2, 3, 4, 3, 4, 9, 14, colorPref, surfaceStyle)
+                buildSnapshot(mood, 6, 8, 2, 3, 4, 3, 4, 9, LocalTime.of(14, 15), colorPref, surfaceStyle)
             BrainMoodState.TIRED_SLIPPING ->
-                buildSnapshot(mood, 3, 8, 5, 2, 4, 1, 4, 5, 17, colorPref, surfaceStyle)
+                buildSnapshot(mood, 3, 8, 5, 2, 4, 1, 4, 5, LocalTime.of(17, 45), colorPref, surfaceStyle)
             BrainMoodState.ROTTEN_SAD ->
-                buildSnapshot(mood, 1, 8, 7, 1, 4, 0, 4, 2, 22, colorPref, surfaceStyle)
+                buildSnapshot(mood, 1, 8, 7, 1, 4, 0, 4, 7, LocalTime.of(21, 40), colorPref, surfaceStyle)
         }
     }
 
@@ -108,31 +132,33 @@ object BrainMoodCalculator {
         tasksDone: Int,
         tasksTotal: Int,
         peakStreak: Int,
-        hour: Int,
+        nowTime: LocalTime,
         colorPref: BrainWidgetColorPref,
         surfaceStyle: WidgetSurfaceStyle
     ): BrainMoodSnapshot {
         val ratio = if (total == 0) 1f else completed.toFloat() / total.toFloat()
         val vitalityPct = (ratio * 100f).toInt().coerceIn(0, 100)
+        val hour = nowTime.hour
 
         val subtitle = when {
             total == 0 -> "Add habits or missions"
-            remaining == 0 -> "100% Crown Day!"
-            mood == BrainMoodState.ROTTEN_SAD -> "$remaining missed today"
+            remaining == 0 -> "100% Crown Day"
+            mood == BrainMoodState.ROTTEN_SAD -> "$remaining at risk • 🔥${peakStreak}d"
             else -> "$remaining left • 🔥${peakStreak}d"
         }
 
         val headline = when (mood) {
             BrainMoodState.RADIANT_HAPPY ->
-                if (remaining == 0) "Peak mind\nunlocked" else "Crushing it\ntoday!"
+                if (remaining == 0) "Peak flow\nunlocked" else "Gamma flow\nactive"
             BrainMoodState.FOCUSED_GOOD ->
-                if (ratio >= 0.70f) "Almost\nthere!" else "Locked in\ntoday"
+                if (ratio >= 0.70f) "Final push\nto 100%" else "Locked in\non target"
             BrainMoodState.TIRED_SLIPPING ->
-                if (hour < 12) "Start your\nfirst win" else "Finish\nstrong now"
+                if (hour < 12) "Ignite your\nfirst win" else "Break drift\nright now"
             BrainMoodState.ROTTEN_SAD ->
-                if (hour >= 21 || ratio < 0.25f) "Rescue with\n1 Mini-Win" else "Save your\nday now"
+                if (hour >= 21 || ratio < 0.25f) "Rescue now\n1 Mini-Win" else "Save your\nstreak now"
         }
 
+        val urgency = formatMidnightUrgency(remaining, peakStreak, nowTime)
         val themeColors = resolveThemeColors(mood, ratio, hour, colorPref, surfaceStyle)
 
         return BrainMoodSnapshot(
@@ -149,6 +175,7 @@ object BrainMoodCalculator {
             subtitleText = subtitle,
             headlineText = headline,
             breakdownText = "$habitsDone/$habitsTotal Habits • $tasksDone/$tasksTotal Tasks",
+            urgencyText = urgency,
             bgStartHex = themeColors.startHex,
             bgEndHex = themeColors.endHex,
             borderHex = themeColors.borderHex,
@@ -163,13 +190,13 @@ object BrainMoodCalculator {
         colorPref: BrainWidgetColorPref,
         surfaceStyle: WidgetSurfaceStyle
     ): WidgetThemeStyle {
-        val emerald = WidgetThemeStyle(0xFF065F46L, 0xFF033B2EL, 0xFF6EE7B7L, R.drawable.widget_brain_bg_emerald)
-        val blue = WidgetThemeStyle(0xFF1E3A8AL, 0xFF0A1D52L, 0xFF7DD3FCL, R.drawable.widget_brain_bg_blue)
-        val purple = WidgetThemeStyle(0xFF4C1D95L, 0xFF250B54L, 0xFFD8B4FEL, R.drawable.widget_brain_bg_purple)
-        val amber = WidgetThemeStyle(0xFF92400EL, 0xFF451A03L, 0xFFFCD34DL, R.drawable.widget_brain_bg_amber)
-        val crimson = WidgetThemeStyle(0xFF7F1D1DL, 0xFF450A0AL, 0xFFFDA4AFL, R.drawable.widget_brain_bg_crimson)
-        val obsidian = WidgetThemeStyle(0xFF0F172AL, 0xFF020408L, 0xFF38BDF8L, R.drawable.widget_brain_bg_obsidian)
-        val frosted = WidgetThemeStyle(0xFF1E293BL, 0xFF060B14L, 0xFFE2E8F0L, R.drawable.widget_brain_bg_frosted)
+        val emerald = WidgetThemeStyle(0xFF052E24L, 0xFF02070BL, 0xFF34D399L, R.drawable.widget_brain_bg_emerald)
+        val blue = WidgetThemeStyle(0xFF0B1F47L, 0xFF020612L, 0xFF38BDF8L, R.drawable.widget_brain_bg_blue)
+        val purple = WidgetThemeStyle(0xFF200E47L, 0xFF04030EL, 0xFFA855F7L, R.drawable.widget_brain_bg_purple)
+        val amber = WidgetThemeStyle(0xFF331B05L, 0xFF070403L, 0xFFFBBF24L, R.drawable.widget_brain_bg_amber)
+        val crimson = WidgetThemeStyle(0xFF3B0915L, 0xFF080205L, 0xFFF43F5EL, R.drawable.widget_brain_bg_crimson)
+        val obsidian = WidgetThemeStyle(0xFF0B101CL, 0xFF010205L, 0xFF38BDF8L, R.drawable.widget_brain_bg_obsidian)
+        val frosted = WidgetThemeStyle(0xFF121D33L, 0xFF040710L, 0xFFE2E8F0L, R.drawable.widget_brain_bg_frosted)
 
         if (surfaceStyle == WidgetSurfaceStyle.FROSTED_GLASS && mood != BrainMoodState.ROTTEN_SAD) {
             return frosted
@@ -210,16 +237,89 @@ object BrainMoodCalculator {
 }
 
 // ============================================================================
-// 2. 512px HD STUDIO BRAIN RENDERER & FUTURISTIC PROGRESS BAR BITMAP GENERATOR
+// 2. 512px HD HOLOGRAPHIC 3D NEURAL CORTEX & SPATIAL GAUGE RENDERER
 // ============================================================================
 object BrainCharacterRenderer {
+
+    fun renderCircularVitalityRingBitmap(
+        percent: Int,
+        primaryHex: Long,
+        secondaryHex: Long,
+        sizePx: Int = 180
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = sizePx * 0.5f
+        val cy = sizePx * 0.5f
+        val stroke = sizePx * 0.105f
+        val radius = sizePx * 0.40f
+        val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+
+        // Recessed dark glass backing
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = argb(0x52000000L)
+        }
+        canvas.drawCircle(cx, cy, radius + stroke * 0.35f, bgPaint)
+
+        // Subtle track ring
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            color = argb(0x2EFFFFFFL)
+        }
+        canvas.drawCircle(cx, cy, radius, trackPaint)
+
+        val sweep = 360f * (percent.coerceIn(0, 100) / 100f)
+        if (sweep > 2f) {
+            // Soft outer neon bloom
+            val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = stroke * 1.45f
+                strokeCap = Paint.Cap.ROUND
+                color = argb(primaryHex)
+                alpha = 90
+                maskFilter = BlurMaskFilter(stroke * 0.7f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawArc(oval, -90f, sweep, false, bloomPaint)
+
+            // Crisp sweep gradient arc
+            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+                strokeCap = Paint.Cap.ROUND
+                shader = SweepGradient(
+                    cx,
+                    cy,
+                    intArrayOf(argb(primaryHex), argb(secondaryHex), argb(primaryHex)),
+                    floatArrayOf(0f, 0.55f, 1f)
+                )
+            }
+            canvas.save()
+            canvas.rotate(-90f, cx, cy)
+            canvas.drawArc(oval, 0f, sweep, false, arcPaint)
+            canvas.restore()
+        }
+
+        // Crisp centered percentage numeral
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AColor.WHITE
+            textSize = sizePx * 0.255f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val textY = cy - (textPaint.descent() + textPaint.ascent()) * 0.5f
+        canvas.drawText("${percent.coerceIn(0, 100)}%", cx, textY, textPaint)
+
+        return bmp
+    }
 
     fun renderHudProgressBarBitmap(
         fraction: Float,
         startColor: Int,
         endColor: Int,
-        widthPx: Int = 520,
-        heightPx: Int = 22
+        widthPx: Int = 560,
+        heightPx: Int = 24
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -227,12 +327,12 @@ object BrainCharacterRenderer {
         val radius = heightPx / 2f
 
         p.style = Paint.Style.FILL
-        p.color = 0x45000000
+        p.color = argb(0x52000000L)
         canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radius, radius, p)
 
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.6f
-        p.color = 0x33FFFFFF
+        p.color = argb(0x30FFFFFFL)
         canvas.drawRoundRect(RectF(1f, 1f, widthPx - 1f, heightPx - 1f), radius, radius, p)
 
         val clamped = fraction.coerceIn(0f, 1f)
@@ -248,7 +348,8 @@ object BrainCharacterRenderer {
             canvas.drawRoundRect(RectF(0f, 0f, fillW, heightPx.toFloat()), radius, radius, p)
             p.shader = null
 
-            p.color = 0x66FFFFFF
+            // Specular upper glass reflection
+            p.color = argb(0x66FFFFFFL)
             canvas.drawRoundRect(
                 RectF(radius * 0.4f, 2.5f, fillW - radius * 0.4f, heightPx * 0.42f),
                 radius * 0.5f,
@@ -256,16 +357,22 @@ object BrainCharacterRenderer {
                 p
             )
 
+            // Luminous energy tip flare
             val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AColor.WHITE
-                alpha = 220
-                maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+                alpha = 235
+                maskFilter = BlurMaskFilter(6f, BlurMaskFilter.Blur.NORMAL)
             }
-            canvas.drawCircle(fillW - radius * 0.65f, radius, radius * 0.45f, tipPaint)
+            canvas.drawCircle(fillW - radius * 0.6f, radius, radius * 0.48f, tipPaint)
         }
         return bmp
     }
 
+    /**
+     * Renders the flagship 512px HD Aether Holographic 3D Neural Cortex.
+     * Anatomical dual-hemisphere translucent glass shell, glowing cortical sulci,
+     * 24-node firing connectome, and spatial orbital telemetry ring.
+     */
     fun renderBrainBitmap(mood: BrainMoodState, sizePx: Int = 512): Bitmap {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -273,665 +380,403 @@ object BrainCharacterRenderer {
         val h = sizePx.toFloat()
         val cx = w * 0.50f
         val cy = h * 0.48f
+        val pal = cortexPaletteFor(mood)
 
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val pal = paletteFor(mood)
-
-        // 1. Volumetric Neural Chamber Backlight Aura + Orbiting Energy Ring
-        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // 1. Volumetric Chamber Backlight & Spatial Telemetry Ring
+        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             shader = RadialGradient(
                 cx,
-                cy * 0.96f,
+                cy,
                 w * 0.49f,
-                intArrayOf(pal.haloCore, pal.haloMid, 0x00000000),
-                floatArrayOf(0f, 0.54f, 1f),
+                intArrayOf(pal.coreGlow, pal.midGlow, argb(0x00000000L)),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawCircle(cx, cy * 0.96f, w * 0.49f, haloPaint)
+        canvas.drawCircle(cx, cy, w * 0.49f, auraPaint)
 
-        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
-            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = w * 0.008f
-                color = pal.synapseColor
-                alpha = 125
-                maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.drawOval(RectF(cx - w * 0.44f, cy - h * 0.40f, cx + w * 0.44f, cy + h * 0.36f), ringPaint)
-        }
-
-        // 2. Sculpted Character Stem / Collar with Ambient Occlusion Shadow
-        val neckPath = Path().apply {
-            moveTo(cx - w * 0.132f, cy + h * 0.23f)
-            cubicTo(
-                cx - w * 0.128f, cy + h * 0.36f,
-                cx - w * 0.19f, cy + h * 0.44f,
-                cx - w * 0.255f, h * 0.99f
-            )
-            lineTo(cx + w * 0.255f, h * 0.99f)
-            cubicTo(
-                cx + w * 0.19f, cy + h * 0.44f,
-                cx + w * 0.128f, cy + h * 0.36f,
-                cx + w * 0.132f, cy + h * 0.23f
-            )
-            close()
-        }
-        p.style = Paint.Style.FILL
-        p.shader = LinearGradient(
-            cx - w * 0.16f, cy + h * 0.25f,
-            cx + w * 0.18f, h,
-            intArrayOf(pal.deepShadow, pal.neckMid, pal.neckHighlight),
-            floatArrayOf(0f, 0.44f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(neckPath, p)
-        p.shader = null
-
-        val neckShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.deepShadow
-            alpha = 165
-            maskFilter = BlurMaskFilter((w * 0.032f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.drawOval(
-            RectF(cx - w * 0.16f, cy + h * 0.22f, cx + w * 0.16f, cy + h * 0.36f),
-            neckShadowPaint
-        )
-
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.015f
-        p.color = pal.outline
-        p.strokeJoin = Paint.Join.ROUND
-        canvas.drawPath(neckPath, p)
-
-        // 3. Sculpted Dual-Hemisphere 3D Organic Brain Silhouette
-        val brainSilhouette = buildBrainSilhouettePath(cx, cy, w, h)
-
-        val dropShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x7A000000
-            maskFilter = BlurMaskFilter((w * 0.038f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.save()
-        canvas.translate(0f, h * 0.024f)
-        canvas.drawPath(brainSilhouette, dropShadowPaint)
-        canvas.restore()
-
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(
-            cx - w * 0.13f,
-            cy - h * 0.19f,
-            w * 0.64f,
-            intArrayOf(pal.specularTop, pal.highlight, pal.midTone, pal.shadowTone, pal.deepShadow),
-            floatArrayOf(0f, 0.22f, 0.54f, 0.84f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(brainSilhouette, p)
-        p.shader = null
-
-        // 4. Sculpted 3D Tubular Cortical Gyri, Subsurface Glow & Neural Synapses
-        canvas.save()
-        canvas.clipPath(brainSilhouette)
-
-        val bouncePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx, cy + h * 0.27f, w * 0.40f,
-                intArrayOf(pal.bounceLight, 0x00000000),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawCircle(cx, cy + h * 0.27f, w * 0.40f, bouncePaint)
-
-        drawSculptedCorticalFolds(canvas, cx, cy, w, h, pal, mood)
-
-        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
-            drawStaticNeuralSynapses(canvas, cx, cy, w, h, pal.synapseColor)
-        }
-
-        if (mood == BrainMoodState.ROTTEN_SAD) {
-            val decayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x484E5438
-                maskFilter = BlurMaskFilter((w * 0.034f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.drawCircle(cx - w * 0.25f, cy - h * 0.17f, w * 0.085f, decayPaint)
-            canvas.drawCircle(cx + w * 0.28f, cy + h * 0.10f, w * 0.095f, decayPaint)
-            canvas.drawCircle(cx + w * 0.18f, cy - h * 0.22f, w * 0.065f, decayPaint)
-        }
-
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Precision outer HUD orbital ring with degree ticks
+        val hudRingR = w * 0.445f
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+            strokeWidth = w * 0.0055f
+            color = pal.primaryNeon
+            alpha = 115
+        }
+        canvas.drawCircle(cx, cy, hudRingR, ringPaint)
+
+        val arcBloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.011f
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = w * 0.022f
-            color = if (mood == BrainMoodState.ROTTEN_SAD) 0x38FFF8E7 else 0x8AFFFFFF.toInt()
+            color = pal.primaryNeon
+            alpha = 200
             maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        canvas.drawArc(
-            RectF(cx - w * 0.36f, cy - h * 0.32f, cx - w * 0.03f, cy - h * 0.02f),
-            190f, 110f, false, rimPaint
-        )
-        canvas.drawArc(
-            RectF(cx + w * 0.03f, cy - h * 0.32f, cx + w * 0.36f, cy - h * 0.02f),
-            244f, 104f, false, rimPaint
-        )
+        val hudOval = RectF(cx - hudRingR, cy - hudRingR, cx + hudRingR, cy + hudRingR)
+        canvas.drawArc(hudOval, -48f, 92f, false, arcBloom)
+        canvas.drawArc(hudOval, 132f, 78f, false, arcBloom)
 
+        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.004f
+            color = pal.secondaryNeon
+            alpha = 140
+        }
+        for (i in 0 until 24) {
+            val rad = (i * 15.0) * PI / 180.0
+            val rIn = hudRingR - w * (if (i % 6 == 0) 0.022f else 0.011f)
+            val rOut = hudRingR + w * 0.006f
+            canvas.drawLine(
+                cx + (cos(rad) * rIn).toFloat(),
+                cy + (sin(rad) * rIn).toFloat(),
+                cx + (cos(rad) * rOut).toFloat(),
+                cy + (sin(rad) * rOut).toFloat(),
+                tickPaint
+            )
+        }
+
+        // 2. Sculpted Translucent Brainstem Conduit (Lower Base)
+        val stemPath = Path().apply {
+            moveTo(cx - w * 0.055f, cy + h * 0.25f)
+            cubicTo(cx - w * 0.048f, cy + h * 0.34f, cx - w * 0.070f, cy + h * 0.39f, cx - w * 0.045f, cy + h * 0.435f)
+            lineTo(cx + w * 0.045f, cy + h * 0.435f)
+            cubicTo(cx + w * 0.070f, cy + h * 0.39f, cx + w * 0.048f, cy + h * 0.34f, cx + w * 0.055f, cy + h * 0.25f)
+            close()
+        }
+        val stemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                cx, cy + h * 0.24f, cx, cy + h * 0.44f,
+                intArrayOf(pal.primaryNeon, pal.shellDeep, argb(0x00000000L)),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(stemPath, stemPaint)
+
+        // 3. Anatomical Dual-Hemisphere Translucent Glass Cerebrum
+        val leftHemi = buildLeftHemispherePath(cx, cy, w, h)
+        val rightHemi = buildRightHemispherePath(cx, cy, w, h)
+
+        // Soft 3D elevation shadow beneath cortex
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = argb(0x8A000000L)
+            maskFilter = BlurMaskFilter((w * 0.036f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.save()
+        canvas.translate(0f, h * 0.025f)
+        canvas.drawPath(leftHemi, shadowPaint)
+        canvas.drawPath(rightHemi, shadowPaint)
         canvas.restore()
 
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.016f
-        p.color = pal.outline
-        p.strokeJoin = Paint.Join.ROUND
-        canvas.drawPath(brainSilhouette, p)
+        // Inner glass fill with 3D directional dome illumination
+        val hemiFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = RadialGradient(
+                cx - w * 0.12f,
+                cy - h * 0.16f,
+                w * 0.56f,
+                intArrayOf(pal.shellTop, pal.shellMid, pal.shellDeep, pal.shellEdge),
+                floatArrayOf(0f, 0.36f, 0.74f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(leftHemi, hemiFillPaint)
+        canvas.drawPath(rightHemi, hemiFillPaint)
 
-        // 5. High-Detail Studio Facial Expression & Mood FX
-        drawStudioBrainFace(canvas, cx, cy, w, h, pal, mood)
+        // 4. Sculpted Glowing Cortical Gyri, Subsurface Refraction & Fresnel Rim inside Hemispheres
+        drawHemisphereInternalDetails(canvas, leftHemi, cx, cy, w, h, pal, isLeft = true)
+        drawHemisphereInternalDetails(canvas, rightHemi, cx, cy, w, h, pal, isLeft = false)
+
+        // Crisp glass silhouette edge rim
+        val edgeGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.014f
+            color = pal.primaryNeon
+            alpha = 155
+            maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        val edgeCrispPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.007f
+            shader = LinearGradient(
+                cx, cy - h * 0.36f, cx, cy + h * 0.34f,
+                intArrayOf(argb(0xE6FFFFFFL), pal.primaryNeon, pal.secondaryNeon),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(leftHemi, edgeGlowPaint)
+        canvas.drawPath(rightHemi, edgeGlowPaint)
+        canvas.drawPath(leftHemi, edgeCrispPaint)
+        canvas.drawPath(rightHemi, edgeCrispPaint)
+
+        // 5. 24-Node Holographic Neural Connectome & Corpus Callosum Bridge
+        drawStaticNeuralConnectome(canvas, cx, cy, w, h, pal, mood)
 
         return bitmap
     }
 
-    private fun drawStaticNeuralSynapses(c: Canvas, cx: Float, cy: Float, w: Float, h: Float, color: Int) {
-        val glowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private fun buildLeftHemispherePath(cx: Float, cy: Float, w: Float, h: Float): Path {
+        val gap = w * 0.014f
+        return Path().apply {
+            moveTo(cx - gap, cy - h * 0.34f)
+            // Frontal lobe top-left curve
+            cubicTo(cx - w * 0.13f, cy - h * 0.36f, cx - w * 0.27f, cy - h * 0.27f, cx - w * 0.31f, cy - h * 0.13f)
+            // Temporal lobe outer bulge
+            cubicTo(cx - w * 0.39f, cy - h * 0.03f, cx - w * 0.39f, cy + h * 0.14f, cx - w * 0.29f, cy + h * 0.24f)
+            // Occipital base curve
+            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.07f, cy + h * 0.345f, cx - gap, cy + h * 0.27f)
+            // Medial longitudinal fissure wall
+            cubicTo(cx - w * 0.028f, cy + h * 0.10f, cx - w * 0.028f, cy - h * 0.14f, cx - gap, cy - h * 0.34f)
+            close()
+        }
+    }
+
+    private fun buildRightHemispherePath(cx: Float, cy: Float, w: Float, h: Float): Path {
+        val gap = w * 0.014f
+        return Path().apply {
+            moveTo(cx + gap, cy - h * 0.34f)
+            cubicTo(cx + w * 0.13f, cy - h * 0.36f, cx + w * 0.27f, cy - h * 0.27f, cx + w * 0.31f, cy - h * 0.13f)
+            cubicTo(cx + w * 0.39f, cy - h * 0.03f, cx + w * 0.39f, cy + h * 0.14f, cx + w * 0.29f, cy + h * 0.24f)
+            cubicTo(cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.07f, cy + h * 0.345f, cx + gap, cy + h * 0.27f)
+            cubicTo(cx + w * 0.028f, cy + h * 0.10f, cx + w * 0.028f, cy - h * 0.14f, cx + gap, cy - h * 0.34f)
+            close()
+        }
+    }
+
+    private fun drawHemisphereInternalDetails(
+        c: Canvas,
+        clipHemi: Path,
+        cx: Float,
+        cy: Float,
+        w: Float,
+        h: Float,
+        pal: CortexBitmapPalette,
+        isLeft: Boolean
+    ) {
+        val dir = if (isLeft) -1f else 1f
+        c.save()
+        c.clipPath(clipHemi)
+
+        // Internal bioluminescent core glow
+        val innerCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx + dir * w * 0.15f,
+                cy - h * 0.02f,
+                w * 0.24f,
+                intArrayOf(pal.innerPlasma, argb(0x00000000L)),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        c.drawCircle(cx + dir * w * 0.15f, cy - h * 0.02f, w * 0.24f, innerCore)
+
+        // Anatomical cortical gyri / sulci curves (smooth fluid geometry)
+        val sulci = listOf(
+            Path().apply {
+                moveTo(cx + dir * w * 0.04f, cy - h * 0.24f)
+                cubicTo(cx + dir * w * 0.14f, cy - h * 0.27f, cx + dir * w * 0.24f, cy - h * 0.18f, cx + dir * w * 0.18f, cy - h * 0.10f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.29f, cy - h * 0.10f)
+                cubicTo(cx + dir * w * 0.20f, cy - h * 0.06f, cx + dir * w * 0.10f, cy - h * 0.11f, cx + dir * w * 0.05f, cy - h * 0.02f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.34f, cy + h * 0.04f)
+                cubicTo(cx + dir * w * 0.24f, cy + h * 0.01f, cx + dir * w * 0.17f, cy + h * 0.10f, cx + dir * w * 0.06f, cy + h * 0.08f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.28f, cy + h * 0.18f)
+                cubicTo(cx + dir * w * 0.20f, cy + h * 0.15f, cx + dir * w * 0.13f, cy + h * 0.23f, cx + dir * w * 0.06f, cy + h * 0.20f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.21f, cy - h * 0.29f)
+                quadTo(cx + dir * w * 0.17f, cy - h * 0.21f, cx + dir * w * 0.27f, cy - h * 0.17f)
+            }
+        )
+
+        val trenchShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = w * 0.010f
             strokeCap = Paint.Cap.ROUND
-            this.color = color
+            strokeWidth = w * 0.028f
+            color = pal.shellEdge
             alpha = 180
             maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        val crispLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = w * 0.0045f
-            strokeCap = Paint.Cap.ROUND
-            this.color = AColor.WHITE
-            alpha = 210
-        }
-        val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            this.color = AColor.WHITE
-            maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-
-        val leftArc = Path().apply {
-            moveTo(cx - w * 0.28f, cy - h * 0.21f)
-            quadTo(cx - w * 0.16f, cy - h * 0.27f, cx - w * 0.07f, cy - h * 0.17f)
-        }
-        val rightArc = Path().apply {
-            moveTo(cx + w * 0.28f, cy - h * 0.21f)
-            quadTo(cx + w * 0.16f, cy - h * 0.27f, cx + w * 0.07f, cy - h * 0.17f)
-        }
-
-        c.drawPath(leftArc, glowLine)
-        c.drawPath(rightArc, glowLine)
-        c.drawPath(leftArc, crispLine)
-        c.drawPath(rightArc, crispLine)
-
-        listOf(
-            cx - w * 0.28f to cy - h * 0.21f,
-            cx - w * 0.07f to cy - h * 0.17f,
-            cx + w * 0.28f to cy - h * 0.21f,
-            cx + w * 0.07f to cy - h * 0.17f
-        ).forEach { (nx, ny) ->
-            c.drawCircle(nx, ny, w * 0.016f, nodePaint)
-        }
-    }
-
-    private fun buildBrainSilhouettePath(cx: Float, cy: Float, w: Float, h: Float): Path {
-        return Path().apply {
-            moveTo(cx, cy - h * 0.26f)
-            cubicTo(cx + w * 0.07f, cy - h * 0.385f, cx + w * 0.285f, cy - h * 0.375f, cx + w * 0.345f, cy - h * 0.20f)
-            cubicTo(cx + w * 0.465f, cy - h * 0.14f, cx + w * 0.475f, cy + h * 0.08f, cx + w * 0.365f, cy + h * 0.165f)
-            cubicTo(cx + w * 0.355f, cy + h * 0.285f, cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.11f, cy + h * 0.295f)
-            cubicTo(cx + w * 0.04f, cy + h * 0.335f, cx - w * 0.04f, cy + h * 0.335f, cx - w * 0.11f, cy + h * 0.295f)
-            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.355f, cy + h * 0.285f, cx - w * 0.365f, cy + h * 0.165f)
-            cubicTo(cx - w * 0.475f, cy + h * 0.08f, cx - w * 0.465f, cy - h * 0.14f, cx - w * 0.345f, cy - h * 0.20f)
-            cubicTo(cx - w * 0.285f, cy - h * 0.375f, cx - w * 0.07f, cy - h * 0.385f, cx, cy - h * 0.26f)
-            close()
-        }
-    }
-
-    private fun drawSculptedCorticalFolds(
-        c: Canvas,
-        cx: Float,
-        cy: Float,
-        w: Float,
-        h: Float,
-        pal: BrainStudioPalette,
-        mood: BrainMoodState
-    ) {
-        val folds = listOf(
-            Path().apply {
-                moveTo(cx, cy - h * 0.28f)
-                cubicTo(cx - w * 0.015f, cy - h * 0.20f, cx + w * 0.015f, cy - h * 0.15f, cx, cy - h * 0.09f)
-            },
-            Path().apply {
-                moveTo(cx - w * 0.28f, cy - h * 0.23f)
-                cubicTo(cx - w * 0.19f, cy - h * 0.29f, cx - w * 0.14f, cy - h * 0.14f, cx - w * 0.06f, cy - h * 0.19f)
-            },
-            Path().apply {
-                moveTo(cx + w * 0.28f, cy - h * 0.23f)
-                cubicTo(cx + w * 0.19f, cy - h * 0.29f, cx + w * 0.14f, cy - h * 0.14f, cx + w * 0.06f, cy - h * 0.19f)
-            },
-            Path().apply {
-                moveTo(cx - w * 0.41f, cy - h * 0.08f)
-                cubicTo(cx - w * 0.30f, cy - h * 0.12f, cx - w * 0.28f, cy + h * 0.02f, cx - w * 0.37f, cy + h * 0.09f)
-            },
-            Path().apply {
-                moveTo(cx + w * 0.41f, cy - h * 0.08f)
-                cubicTo(cx + w * 0.30f, cy - h * 0.12f, cx + w * 0.28f, cy + h * 0.02f, cx + w * 0.37f, cy + h * 0.09f)
-            },
-            Path().apply {
-                moveTo(cx - w * 0.31f, cy + h * 0.20f)
-                quadTo(cx - w * 0.22f, cy + h * 0.16f, cx - w * 0.17f, cy + h * 0.26f)
-            },
-            Path().apply {
-                moveTo(cx + w * 0.31f, cy + h * 0.20f)
-                quadTo(cx + w * 0.22f, cy + h * 0.16f, cx + w * 0.17f, cy + h * 0.26f)
-            },
-            Path().apply {
-                moveTo(cx - w * 0.17f, cy - h * 0.33f)
-                quadTo(cx - w * 0.14f, cy - h * 0.26f, cx - w * 0.22f, cy - h * 0.25f)
-            },
-            Path().apply {
-                moveTo(cx + w * 0.17f, cy - h * 0.33f)
-                quadTo(cx + w * 0.14f, cy - h * 0.26f, cx + w * 0.22f, cy - h * 0.25f)
-            }
-        )
-
-        val aoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = w * 0.036f
-            color = pal.deepShadow
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 165 else 115
-            maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-        val ridgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = w * 0.021f
-            color = pal.specularTop
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 82 else 155
-            maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-        val creasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val ridgeGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeWidth = w * 0.011f
-            color = pal.outline
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 185 else 135
+            color = pal.primaryNeon
+            alpha = 165
+            maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        val ridgeSpecular = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = w * 0.0045f
+            color = AColor.WHITE
+            alpha = 175
         }
 
-        for (fold in folds) {
-            c.drawPath(fold, aoPaint)
+        for (s in sulci) {
+            c.drawPath(s, trenchShadow)
+            c.drawPath(s, ridgeGlow)
             c.save()
-            c.translate(-w * 0.010f, -h * 0.012f)
-            c.drawPath(fold, ridgePaint)
+            c.translate(-w * 0.004f, -h * 0.005f)
+            c.drawPath(s, ridgeSpecular)
             c.restore()
-            c.drawPath(fold, creasePaint)
         }
+
+        // Upper-left specular glass dome highlight
+        val fresnel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = w * 0.018f
+            color = argb(0x78FFFFFFL)
+            maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        val arcRect = if (isLeft) {
+            RectF(cx - w * 0.34f, cy - h * 0.32f, cx - w * 0.04f, cy + h * 0.02f)
+        } else {
+            RectF(cx + w * 0.04f, cy - h * 0.32f, cx + w * 0.34f, cy + h * 0.02f)
+        }
+        c.drawArc(arcRect, if (isLeft) 195f else 265f, 82f, false, fresnel)
+
+        c.restore()
     }
 
-    private fun drawStudioBrainFace(
+    private fun drawStaticNeuralConnectome(
         c: Canvas,
         cx: Float,
         cy: Float,
         w: Float,
         h: Float,
-        pal: BrainStudioPalette,
+        pal: CortexBitmapPalette,
         mood: BrainMoodState
     ) {
-        val leftX = cx - w * 0.145f
-        val rightX = cx + w * 0.145f
-        val eyeY = cy + h * 0.018f
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        when (mood) {
-            BrainMoodState.RADIANT_HAPPY -> {
-                val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x77FF3E81
-                    maskFilter = BlurMaskFilter((w * 0.028f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-                }
-                c.drawOval(RectF(leftX - w * 0.11f, eyeY + h * 0.055f, leftX + w * 0.03f, eyeY + h * 0.14f), blushPaint)
-                c.drawOval(RectF(rightX - w * 0.03f, eyeY + h * 0.055f, rightX + w * 0.11f, eyeY + h * 0.14f), blushPaint)
-
-                drawStudioIrisEye(c, leftX, eyeY, w * 0.078f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
-                drawStudioIrisEye(c, rightX, eyeY, w * 0.078f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
-
-                val smilePath = Path().apply {
-                    moveTo(cx - w * 0.115f, cy + h * 0.135f)
-                    cubicTo(cx - w * 0.06f, cy + h * 0.155f, cx + w * 0.06f, cy + h * 0.155f, cx + w * 0.115f, cy + h * 0.135f)
-                    cubicTo(cx + w * 0.095f, cy + h * 0.255f, cx - w * 0.095f, cy + h * 0.255f, cx - w * 0.115f, cy + h * 0.135f)
-                    close()
-                }
-                p.style = Paint.Style.FILL
-                p.color = 0xFF5A0F2E.toInt()
-                c.drawPath(smilePath, p)
-
-                c.save()
-                c.clipPath(smilePath)
-                p.color = 0xFFFF7AA8.toInt()
-                c.drawOval(RectF(cx - w * 0.07f, cy + h * 0.185f, cx + w * 0.07f, cy + h * 0.26f), p)
-                p.color = AColor.WHITE
-                c.drawRoundRect(RectF(cx - w * 0.08f, cy + h * 0.125f, cx + w * 0.08f, cy + h * 0.165f), w * 0.02f, w * 0.02f, p)
-                c.restore()
-
-                p.style = Paint.Style.STROKE
-                p.color = pal.outline
-                p.strokeWidth = w * 0.015f
-                c.drawPath(smilePath, p)
-
-                drawGlowStar(c, cx - w * 0.37f, cy - h * 0.28f, w * 0.064f, 0xFFFDE047.toInt())
-                drawGlowStar(c, cx + w * 0.38f, cy - h * 0.24f, w * 0.052f, AColor.WHITE)
-                drawGlowStar(c, cx + w * 0.40f, cy + h * 0.21f, w * 0.044f, 0xFF34D399.toInt())
-            }
-
-            BrainMoodState.FOCUSED_GOOD -> {
-                val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x4D7C3AED
-                    maskFilter = BlurMaskFilter((w * 0.025f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-                }
-                c.drawOval(RectF(leftX - w * 0.10f, eyeY + h * 0.06f, leftX + w * 0.02f, eyeY + h * 0.13f), blushPaint)
-                c.drawOval(RectF(rightX - w * 0.02f, eyeY + h * 0.06f, rightX + w * 0.10f, eyeY + h * 0.13f), blushPaint)
-
-                drawStudioIrisEye(c, leftX, eyeY, w * 0.072f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
-                drawStudioIrisEye(c, rightX, eyeY, w * 0.072f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
-
-                p.style = Paint.Style.STROKE
-                p.color = pal.outline
-                p.strokeWidth = w * 0.020f
-                p.strokeCap = Paint.Cap.ROUND
-                c.drawArc(RectF(leftX - w * 0.075f, eyeY - h * 0.125f, leftX + w * 0.075f, eyeY - h * 0.045f), 200f, 140f, false, p)
-                c.drawArc(RectF(rightX - w * 0.075f, eyeY - h * 0.125f, rightX + w * 0.075f, eyeY - h * 0.045f), 200f, 140f, false, p)
-
-                val grin = Path().apply {
-                    moveTo(cx - w * 0.095f, cy + h * 0.155f)
-                    quadTo(cx, cy + h * 0.235f, cx + w * 0.095f, cy + h * 0.155f)
-                }
-                c.drawPath(grin, p)
-
-                drawGlowStar(c, cx + w * 0.36f, cy - h * 0.27f, w * 0.048f, 0xFF38BDF8.toInt())
-            }
-
-            BrainMoodState.TIRED_SLIPPING -> {
-                val bagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x664A2C3B
-                    maskFilter = BlurMaskFilter((w * 0.022f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-                }
-                c.drawOval(RectF(leftX - w * 0.095f, eyeY + h * 0.02f, leftX + w * 0.095f, eyeY + h * 0.115f), bagPaint)
-                c.drawOval(RectF(rightX - w * 0.095f, eyeY + h * 0.02f, rightX + w * 0.095f, eyeY + h * 0.115f), bagPaint)
-
-                drawStudioHeavyEye(c, leftX, eyeY, w * 0.084f, h * 0.056f, pal.midTone, pal.shadowTone, pal.outline, isRotten = false)
-                drawStudioHeavyEye(c, rightX, eyeY, w * 0.084f, h * 0.056f, pal.midTone, pal.shadowTone, pal.outline, isRotten = false)
-
-                p.style = Paint.Style.STROKE
-                p.color = pal.outline
-                p.strokeWidth = w * 0.019f
-                p.strokeCap = Paint.Cap.ROUND
-                c.drawLine(leftX - w * 0.085f, eyeY - h * 0.058f, leftX + w * 0.065f, eyeY - h * 0.098f, p)
-                c.drawLine(rightX - w * 0.065f, eyeY - h * 0.098f, rightX + w * 0.085f, eyeY - h * 0.058f, p)
-
-                val mouth = Path().apply {
-                    moveTo(cx - w * 0.088f, cy + h * 0.185f)
-                    quadTo(cx - w * 0.03f, cy + h * 0.158f, cx, cy + h * 0.182f)
-                    quadTo(cx + w * 0.03f, cy + h * 0.205f, cx + w * 0.088f, cy + h * 0.178f)
-                }
-                c.drawPath(mouth, p)
-
-                drawGlossySweatDrop(c, cx + w * 0.30f, cy - h * 0.18f, w * 0.055f, pal.outline)
-            }
-
-            BrainMoodState.ROTTEN_SAD -> {
-                val socketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xAA4D2936.toInt()
-                    maskFilter = BlurMaskFilter((w * 0.028f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-                }
-                c.drawOval(RectF(leftX - w * 0.125f, eyeY - h * 0.02f, leftX + w * 0.11f, eyeY + h * 0.145f), socketPaint)
-                c.drawOval(RectF(rightX - w * 0.11f, eyeY - h * 0.02f, rightX + w * 0.125f, eyeY + h * 0.145f), socketPaint)
-
-                p.style = Paint.Style.STROKE
-                p.color = pal.outline
-                p.alpha = 185
-                p.strokeWidth = w * 0.012f
-                p.strokeCap = Paint.Cap.ROUND
-                c.drawArc(RectF(leftX - w * 0.105f, eyeY + h * 0.02f, leftX + w * 0.09f, eyeY + h * 0.115f), 14f, 152f, false, p)
-                c.drawArc(RectF(rightX - w * 0.09f, eyeY + h * 0.02f, rightX + w * 0.105f, eyeY + h * 0.115f), 14f, 152f, false, p)
-
-                drawStudioHeavyEye(c, leftX, eyeY + h * 0.012f, w * 0.098f, h * 0.062f, pal.midTone, pal.shadowTone, pal.outline, isRotten = true)
-                drawStudioHeavyEye(c, rightX, eyeY + h * 0.012f, w * 0.098f, h * 0.062f, pal.midTone, pal.shadowTone, pal.outline, isRotten = true)
-
-                p.alpha = 255
-                p.strokeWidth = w * 0.022f
-                val frown = Path().apply {
-                    moveTo(cx - w * 0.115f, cy + h * 0.215f)
-                    cubicTo(cx - w * 0.045f, cy + h * 0.145f, cx + w * 0.045f, cy + h * 0.145f, cx + w * 0.115f, cy + h * 0.215f)
-                }
-                c.drawPath(frown, p)
-            }
-        }
-    }
-
-    private fun drawStudioIrisEye(
-        c: Canvas,
-        x: Float,
-        y: Float,
-        r: Float,
-        outlineColor: Int,
-        irisColor: Int,
-        irisDark: Int,
-        isSparkling: Boolean
-    ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(
-            x - r * 0.2f, y - r * 0.2f, r * 1.1f,
-            intArrayOf(AColor.WHITE, 0xFFF1F5F9.toInt(), 0xFFCBD5E1.toInt()),
-            floatArrayOf(0f, 0.72f, 1f),
-            Shader.TileMode.CLAMP
+        // 12 precision normalized coordinates per hemisphere (24 total)
+        val halfNodes = listOf(
+            0.09f to -0.26f, 0.21f to -0.22f, 0.13f to -0.14f,
+            0.28f to -0.10f, 0.08f to -0.04f, 0.22f to -0.01f,
+            0.32f to 0.06f, 0.14f to 0.09f, 0.26f to 0.16f,
+            0.09f to 0.19f, 0.19f to 0.26f, 0.07f to 0.27f
         )
-        c.drawCircle(x, y, r, p)
-
-        p.shader = RadialGradient(
-            x, y + r * 0.18f, r * 0.78f,
-            intArrayOf(irisColor, irisDark, 0xFF0A0D18.toInt()),
-            floatArrayOf(0f, 0.65f, 1f),
-            Shader.TileMode.CLAMP
+        val links = listOf(
+            0 to 1, 0 to 2, 1 to 3, 2 to 3, 2 to 4, 2 to 5,
+            3 to 5, 3 to 6, 4 to 5, 4 to 7, 5 to 6, 5 to 7,
+            6 to 8, 7 to 8, 7 to 9, 8 to 10, 9 to 10, 9 to 11, 10 to 11
         )
-        c.drawCircle(x, y, r * 0.74f, p)
-        p.shader = null
 
-        p.color = 0xFF090B12.toInt()
-        c.drawCircle(x, y, r * 0.44f, p)
-
-        p.color = AColor.WHITE
-        c.drawOval(RectF(x - r * 0.50f, y - r * 0.52f, x - r * 0.04f, y - r * 0.12f), p)
-        if (isSparkling) {
-            c.drawCircle(x + r * 0.26f, y + r * 0.26f, r * 0.16f, p)
+        val axonGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.0085f
+            color = pal.primaryNeon
+            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 85 else 150
+            maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-
-        p.style = Paint.Style.STROKE
-        p.color = outlineColor
-        p.strokeWidth = r * 0.20f
-        c.drawCircle(x, y, r, p)
-    }
-
-    private fun drawStudioHeavyEye(
-        c: Canvas,
-        x: Float,
-        y: Float,
-        rx: Float,
-        ry: Float,
-        lidMid: Int,
-        lidShadow: Int,
-        outlineColor: Int,
-        isRotten: Boolean
-    ) {
-        val eyeRect = RectF(x - rx, y - ry, x + rx, y + ry)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(
-            x, y, rx * 1.05f,
-            intArrayOf(
-                if (isRotten) 0xFFEDE2DA.toInt() else 0xFFFBF8FA.toInt(),
-                if (isRotten) 0xFFD9B8B4.toInt() else 0xFFE2D8DF.toInt()
-            ),
-            floatArrayOf(0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        c.drawOval(eyeRect, p)
-        p.shader = null
-
-        p.color = if (isRotten) 0xFF453A36.toInt() else 0xFF3F3D56.toInt()
-        c.drawCircle(x, y + ry * 0.14f, ry * 0.62f, p)
-        p.color = 0xFF141012.toInt()
-        c.drawCircle(x, y + ry * 0.15f, ry * 0.36f, p)
-        p.color = 0xBBFFFFFF.toInt()
-        c.drawCircle(x - ry * 0.18f, y + ry * 0.04f, ry * 0.15f, p)
-
-        val lidCutY = if (isRotten) y + ry * 0.12f else y - ry * 0.10f
-        val lidPath = Path().apply {
-            addArc(eyeRect, 180f, 180f)
-            lineTo(x + rx, lidCutY)
-            quadTo(x, lidCutY + ry * (if (isRotten) 0.30f else 0.12f), x - rx, lidCutY)
-            close()
+        val axonCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.0032f
+            color = AColor.WHITE
+            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 95 else 185
         }
-        p.shader = LinearGradient(x, y - ry, x, lidCutY + ry * 0.25f, lidMid, lidShadow, Shader.TileMode.CLAMP)
-        c.drawPath(lidPath, p)
-        p.shader = null
-
-        p.style = Paint.Style.STROKE
-        p.color = outlineColor
-        p.strokeWidth = rx * 0.16f
-        c.drawOval(eyeRect, p)
-
-        val lidEdge = Path().apply {
-            moveTo(x - rx * 1.05f, lidCutY)
-            quadTo(x, lidCutY + ry * (if (isRotten) 0.30f else 0.12f), x + rx * 1.05f, lidCutY)
-        }
-        p.strokeWidth = rx * 0.19f
-        c.drawPath(lidEdge, p)
-    }
-
-    private fun drawGlossySweatDrop(c: Canvas, cx: Float, topY: Float, r: Float, outline: Int) {
-        val drop = Path().apply {
-            moveTo(cx, topY)
-            cubicTo(cx + r * 0.9f, topY + r * 1.1f, cx + r * 0.9f, topY + r * 1.9f, cx, topY + r * 1.95f)
-            cubicTo(cx - r * 0.9f, topY + r * 1.9f, cx - r * 0.9f, topY + r * 1.1f, cx, topY)
-            close()
-        }
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(
-            cx - r * 0.2f, topY + r * 1.2f, r * 1.4f,
-            intArrayOf(0xFFE0F2FE.toInt(), 0xFF38BDF8.toInt(), 0xFF0284C7.toInt()),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        c.drawPath(drop, p)
-        p.shader = null
-        p.color = AColor.WHITE
-        c.drawCircle(cx - r * 0.22f, topY + r * 1.22f, r * 0.22f, p)
-        p.style = Paint.Style.STROKE
-        p.color = outline
-        p.strokeWidth = r * 0.18f
-        c.drawPath(drop, p)
-    }
-
-    private fun drawGlowStar(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            alpha = 150
-            maskFilter = BlurMaskFilter((r * 0.65f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-        }
-        c.drawCircle(cx, cy, r * 0.72f, glow)
-
-        val star = Path().apply {
-            moveTo(cx, cy - r)
-            quadTo(cx, cy, cx + r, cy)
-            quadTo(cx, cy, cx, cy + r)
-            quadTo(cx, cy, cx - r, cy)
-            quadTo(cx, cy, cx, cy - r)
-            close()
-        }
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val nodeHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            this.color = color
+            color = pal.secondaryNeon
+            alpha = 185
+            maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        c.drawPath(star, p)
+        val nodeCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = AColor.WHITE
+        }
+
+        // Cross-hemisphere Corpus Callosum bridges
+        listOf(0, 4, 7, 9).forEach { idx ->
+            val (nx, ny) = halfNodes[idx]
+            val y = cy + ny * h
+            c.drawLine(cx - nx * w, y, cx + nx * w, y, axonGlow)
+            c.drawLine(cx - nx * w, y, cx + nx * w, y, axonCore)
+        }
+
+        for (dir in listOf(-1f, 1f)) {
+            for ((a, b) in links) {
+                val (ax, ay) = halfNodes[a]
+                val (bx, by) = halfNodes[b]
+                c.drawLine(cx + dir * ax * w, cy + ay * h, cx + dir * bx * w, cy + by * h, axonGlow)
+                c.drawLine(cx + dir * ax * w, cy + ay * h, cx + dir * bx * w, cy + by * h, axonCore)
+            }
+            halfNodes.forEachIndexed { idx, (nx, ny) ->
+                val x = cx + dir * nx * w
+                val y = cy + ny * h
+                val r = if (idx % 3 == 0) w * 0.016f else w * 0.011f
+                c.drawCircle(x, y, r * 1.45f, nodeHalo)
+                c.drawCircle(x, y, r * 0.72f, nodeCore)
+            }
+        }
     }
 
-    private fun paletteFor(mood: BrainMoodState): BrainStudioPalette = when (mood) {
-        BrainMoodState.RADIANT_HAPPY -> BrainStudioPalette(
-            specularTop = 0xFFFFE5F0.toInt(),
-            highlight = 0xFFFFAFCB.toInt(),
-            midTone = 0xFFFF6D9E.toInt(),
-            shadowTone = 0xFFC53266.toInt(),
-            deepShadow = 0xFF6A1436.toInt(),
-            outline = 0xFF390A1E.toInt(),
-            neckHighlight = 0xFFFFD8E6.toInt(),
-            neckMid = 0xFFE07EA1.toInt(),
-            bounceLight = 0x66FDE047,
-            haloCore = 0x80FDE047.toInt(),
-            haloMid = 0x3834D399,
-            synapseColor = 0xFF6EE7B7.toInt()
+    private fun cortexPaletteFor(mood: BrainMoodState): CortexBitmapPalette = when (mood) {
+        BrainMoodState.RADIANT_HAPPY -> CortexBitmapPalette(
+            shellTop = argb(0xD8156F68L),
+            shellMid = argb(0xE80A3E48L),
+            shellDeep = argb(0xF2061E2AL),
+            shellEdge = argb(0xFF030D16L),
+            primaryNeon = argb(0xFF34D399L),
+            secondaryNeon = argb(0xFF38BDF8L),
+            innerPlasma = argb(0x9934D399L),
+            coreGlow = argb(0x7534D399L),
+            midGlow = argb(0x3838BDF8L)
         )
-        BrainMoodState.FOCUSED_GOOD -> BrainStudioPalette(
-            specularTop = 0xFFFCE7F3.toInt(),
-            highlight = 0xFFF9A8D4.toInt(),
-            midTone = 0xFFEC4899.toInt(),
-            shadowTone = 0xFF9D174D.toInt(),
-            deepShadow = 0xFF500724.toInt(),
-            outline = 0xFF360B22.toInt(),
-            neckHighlight = 0xFFF5C7DB.toInt(),
-            neckMid = 0xFFB85C85.toInt(),
-            bounceLight = 0x5538BDF8,
-            haloCore = 0x7038BDF8,
-            haloMid = 0x2EA855F7,
-            synapseColor = 0xFF38BDF8.toInt()
+        BrainMoodState.FOCUSED_GOOD -> CortexBitmapPalette(
+            shellTop = argb(0xD81D4ED8L),
+            shellMid = argb(0xE8162566L),
+            shellDeep = argb(0xF20B1238L),
+            shellEdge = argb(0xFF04081CL),
+            primaryNeon = argb(0xFF38BDF8L),
+            secondaryNeon = argb(0xFFA855F7L),
+            innerPlasma = argb(0x9038BDF8L),
+            coreGlow = argb(0x7038BDF8L),
+            midGlow = argb(0x34A855F7L)
         )
-        BrainMoodState.TIRED_SLIPPING -> BrainStudioPalette(
-            specularTop = 0xFFEFE6EA.toInt(),
-            highlight = 0xFFD5C1C9.toInt(),
-            midTone = 0xFFA68B96.toInt(),
-            shadowTone = 0xFF6B535D.toInt(),
-            deepShadow = 0xFF3A2930.toInt(),
-            outline = 0xFF261A1F.toInt(),
-            neckHighlight = 0xFFD8C8CE.toInt(),
-            neckMid = 0xFF8B737D.toInt(),
-            bounceLight = 0x38FBBF24,
-            haloCore = 0x4CF59E0B,
-            haloMid = 0x1E78350F,
-            synapseColor = 0xFFFBBF24.toInt()
+        BrainMoodState.TIRED_SLIPPING -> CortexBitmapPalette(
+            shellTop = argb(0xD878350FL),
+            shellMid = argb(0xE8451D0CL),
+            shellDeep = argb(0xF21F0D0AL),
+            shellEdge = argb(0xFF0C0506L),
+            primaryNeon = argb(0xFFFBBF24L),
+            secondaryNeon = argb(0xFFF97316L),
+            innerPlasma = argb(0x7AFBBF24L),
+            coreGlow = argb(0x60F59E0BL),
+            midGlow = argb(0x28F97316L)
         )
-        BrainMoodState.ROTTEN_SAD -> BrainStudioPalette(
-            specularTop = 0xFFE6E0D5.toInt(),
-            highlight = 0xFFC7BFB1.toInt(),
-            midTone = 0xFF988F80.toInt(),
-            shadowTone = 0xFF5D544A.toInt(),
-            deepShadow = 0xFF332C26.toInt(),
-            outline = 0xFF1F1A17.toInt(),
-            neckHighlight = 0xFFCFC7BA.toInt(),
-            neckMid = 0xFF776E63.toInt(),
-            bounceLight = 0x38F43F5E,
-            haloCore = 0x559F1239,
-            haloMid = 0x1E4C0519,
-            synapseColor = 0xFFF43F5E.toInt()
+        BrainMoodState.ROTTEN_SAD -> CortexBitmapPalette(
+            shellTop = argb(0xD85E1226L),
+            shellMid = argb(0xE8330A18L),
+            shellDeep = argb(0xF218050CL),
+            shellEdge = argb(0xFF0A0206L),
+            primaryNeon = argb(0xFFF43F5EL),
+            secondaryNeon = argb(0xFFFB7185L),
+            innerPlasma = argb(0x80F43F5EL),
+            coreGlow = argb(0x6AF43F5EL),
+            midGlow = argb(0x2A9F1239L)
         )
     }
 
-    private data class BrainStudioPalette(
-        val specularTop: Int,
-        val highlight: Int,
-        val midTone: Int,
-        val shadowTone: Int,
-        val deepShadow: Int,
-        val outline: Int,
-        val neckHighlight: Int,
-        val neckMid: Int,
-        val bounceLight: Int,
-        val haloCore: Int,
-        val haloMid: Int,
-        val synapseColor: Int
+    private data class CortexBitmapPalette(
+        val shellTop: Int,
+        val shellMid: Int,
+        val shellDeep: Int,
+        val shellEdge: Int,
+        val primaryNeon: Int,
+        val secondaryNeon: Int,
+        val innerPlasma: Int,
+        val coreGlow: Int,
+        val midGlow: Int
     )
 }
 
@@ -974,10 +819,13 @@ object ProWidgetPinHelper {
         BrainMoodWidgetProvider.updateAllBrainWidgets(context)
     }
 
-    fun cardBackgroundFor(style: WidgetSurfaceStyle): Int = when (style) {
-        WidgetSurfaceStyle.VIVID_STUDIO -> R.drawable.widget_bg
-        WidgetSurfaceStyle.FROSTED_GLASS -> R.drawable.widget_bg_frosted
-        WidgetSurfaceStyle.PURE_OLED -> R.drawable.widget_bg_oled
+    fun cardBackgroundFor(style: WidgetSurfaceStyle, isUrgent: Boolean = false): Int {
+        if (isUrgent) return R.drawable.widget_bg_urgent
+        return when (style) {
+            WidgetSurfaceStyle.VIVID_STUDIO -> R.drawable.widget_bg
+            WidgetSurfaceStyle.FROSTED_GLASS -> R.drawable.widget_bg_frosted
+            WidgetSurfaceStyle.PURE_OLED -> R.drawable.widget_bg_oled
+        }
     }
 
     fun buildOpenAppPending(
@@ -1024,7 +872,7 @@ object ProWidgetPinHelper {
 }
 
 // ============================================================================
-// 4. PRO HOME SCREEN WIDGET 1: FUTURISTIC BRAIN MINDSTATE HUD
+// 4. PRO HOME SCREEN WIDGET 1: AETHER NEURAL CORTEX PRO
 // ============================================================================
 class BrainMoodWidgetProvider : AppWidgetProvider() {
 
@@ -1037,7 +885,7 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ProWidgetPinHelper.ACTION_WIDGET_REFRESH -> {
                 ProWidgetPinHelper.updateAllAppWidgets(context)
-                Toast.makeText(context, "🧠 MindState HUD Synced", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "🧠 Aether Cortex Synced", Toast.LENGTH_SHORT).show()
             }
             ProWidgetPinHelper.ACTION_WIDGET_SILENCE -> {
                 AlarmSoundForegroundService.stopActiveAlarm(context)
@@ -1067,16 +915,18 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
                     surfaceStyle = surfaceStyle
                 )
 
-                val brainBitmap = BrainCharacterRenderer.renderBrainBitmap(snapshot.mood, sizePx = 512)
-                val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
-                    fraction = snapshot.vitalityPercent / 100f,
-                    startColor = 0xFF38BDF8.toInt(),
-                    endColor = when (snapshot.mood) {
-                        BrainMoodState.RADIANT_HAPPY -> 0xFF34D399.toInt()
-                        BrainMoodState.FOCUSED_GOOD -> 0xFFA855F7.toInt()
-                        BrainMoodState.TIRED_SLIPPING -> 0xFFFBBF24.toInt()
-                        BrainMoodState.ROTTEN_SAD -> 0xFFF43F5E.toInt()
-                    }
+                val cortexBitmap = BrainCharacterRenderer.renderBrainBitmap(snapshot.mood, sizePx = 512)
+                val (ringPrimary, ringSecondary) = when (snapshot.mood) {
+                    BrainMoodState.RADIANT_HAPPY -> 0xFF34D399L to 0xFF38BDF8L
+                    BrainMoodState.FOCUSED_GOOD -> 0xFF38BDF8L to 0xFFA855F7L
+                    BrainMoodState.TIRED_SLIPPING -> 0xFFFBBF24L to 0xFFF97316L
+                    BrainMoodState.ROTTEN_SAD -> 0xFFF43F5EL to 0xFFFB7185L
+                }
+                val ringBitmap = BrainCharacterRenderer.renderCircularVitalityRingBitmap(
+                    percent = snapshot.vitalityPercent,
+                    primaryHex = ringPrimary,
+                    secondaryHex = ringSecondary,
+                    sizePx = 180
                 )
 
                 val openPending = ProWidgetPinHelper.buildOpenAppPending(context, 901, openTab = 0)
@@ -1093,14 +943,23 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
                     views.setInt(R.id.brain_widget_root, "setBackgroundResource", snapshot.drawableResId)
                     views.setTextViewText(
                         R.id.brain_widget_badge,
-                        "🧠 NEURAL HUD • ${snapshot.mood.badgeText} • ${snapshot.vitalityPercent}%"
+                        "AETHER CORTEX • ${snapshot.mood.badgeText} • ${snapshot.mood.frequencyLabel}"
                     )
+                    views.setImageViewBitmap(R.id.brain_widget_ring_img, ringBitmap)
                     views.setTextViewText(R.id.brain_widget_ratio, snapshot.ratioText)
                     views.setTextViewText(R.id.brain_widget_subtitle, snapshot.subtitleText)
                     views.setTextViewText(R.id.brain_widget_message, snapshot.headlineText)
+                    views.setTextViewText(R.id.brain_widget_urgency, snapshot.urgencyText)
+                    views.setTextColor(
+                        R.id.brain_widget_urgency,
+                        when (snapshot.mood) {
+                            BrainMoodState.RADIANT_HAPPY -> argb(0xFF6EE7B7L)
+                            BrainMoodState.ROTTEN_SAD -> argb(0xFFFDA4AFL)
+                            else -> argb(0xFFFCD34DL)
+                        }
+                    )
                     views.setTextViewText(R.id.brain_widget_breakdown, snapshot.breakdownText)
-                    views.setImageViewBitmap(R.id.brain_widget_progress_img, progressBmp)
-                    views.setImageViewBitmap(R.id.brain_widget_character, brainBitmap)
+                    views.setImageViewBitmap(R.id.brain_widget_character, cortexBitmap)
 
                     views.setOnClickPendingIntent(R.id.brain_widget_root, openPending)
                     views.setOnClickPendingIntent(R.id.brain_widget_ignite_btn, ignitePending)
@@ -1116,7 +975,7 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
 }
 
 // ============================================================================
-// 5. PRO HOME SCREEN WIDGET 2: FUTURISTIC ALPHA HABITS HUD
+// 5. PRO HOME SCREEN WIDGET 2: ALPHA HABITS KINETIC HUD
 // ============================================================================
 class HabitWidgetProvider : AppWidgetProvider() {
 
@@ -1185,20 +1044,26 @@ class HabitWidgetProvider : AppWidgetProvider() {
 
                 val storage = StudioStorageManager(context)
                 val today = LocalDate.now()
+                val now = LocalTime.now()
                 val habits = storage.loadHabitsOnly()
                     .sortedWith(compareBy<Habit> { it.isFullCompletedOn(today) }.thenBy { it.isCompletedOn(today) })
                 val surfaceStyle = storage.getWidgetSurfaceStyle()
 
                 val doneCount = habits.count { it.isCompletedOn(today) }
                 val totalCount = habits.size
+                val remaining = (totalCount - doneCount).coerceAtLeast(0)
+                val peakStreak = habits.maxOfOrNull { it.currentStreak(today) } ?: 0
                 val fraction = if (totalCount == 0) 0f else doneCount.toFloat() / totalCount.toFloat()
                 val pct = (fraction * 100f).toInt()
+                val isUrgentEvening = now.hour >= 19 && remaining > 0 && fraction < 0.75f
 
                 val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
                     fraction = fraction,
-                    startColor = 0xFF38BDF8.toInt(),
-                    endColor = 0xFF34D399.toInt()
+                    startColor = if (isUrgentEvening) argb(0xFFF43F5EL) else argb(0xFF38BDF8L),
+                    endColor = if (isUrgentEvening) argb(0xFFFBBF24L) else argb(0xFF34D399L)
                 )
+
+                val urgencySubtitle = BrainMoodCalculator.formatMidnightUrgency(remaining, peakStreak, now)
 
                 val rowDefs = listOf(
                     HabitRowIds(R.id.widget_row_1, R.id.widget_title_1, R.id.widget_meta_1, R.id.widget_mini_1, R.id.widget_btn_1),
@@ -1219,15 +1084,20 @@ class HabitWidgetProvider : AppWidgetProvider() {
 
                 for (widgetId in ids) {
                     val views = RemoteViews(context.packageName, R.layout.habit_widget_layout)
-                    views.setInt(R.id.widget_root, "setBackgroundResource", ProWidgetPinHelper.cardBackgroundFor(surfaceStyle))
+                    views.setInt(
+                        R.id.widget_root,
+                        "setBackgroundResource",
+                        ProWidgetPinHelper.cardBackgroundFor(surfaceStyle, isUrgent = isUrgentEvening)
+                    )
                     views.setTextViewText(R.id.widget_header_score, "$doneCount/$totalCount • $pct%")
                     views.setImageViewBitmap(R.id.widget_progress_img, progressBmp)
-                    views.setTextViewText(
+                    views.setTextViewText(R.id.widget_subtitle, urgencySubtitle)
+                    views.setTextColor(
                         R.id.widget_subtitle,
-                        if (doneCount == totalCount && totalCount > 0) {
-                            "👑 All habits complete today! Neural Vitality at peak."
-                        } else {
-                            "⚡ Mini-Win (keep streak) • ✓ Complete & Stop Nudge"
+                        when {
+                            remaining == 0 && totalCount > 0 -> argb(0xFF34D399L)
+                            isUrgentEvening -> argb(0xFFFDA4AFL)
+                            else -> argb(0xFFCBD5E1L)
                         }
                     )
 
@@ -1245,13 +1115,18 @@ class HabitWidgetProvider : AppWidgetProvider() {
                             val streak = h.currentStreak(today)
 
                             views.setViewVisibility(row.rowId, View.VISIBLE)
+                            views.setInt(
+                                row.rowId,
+                                "setBackgroundResource",
+                                if (isFullDone) R.drawable.widget_row_bg_done else R.drawable.widget_row_bg
+                            )
                             views.setTextViewText(row.titleId, "${h.emoji} ${h.title}")
 
                             val statusMeta = when {
                                 isFullDone -> "✓ Finished • 🔥${streak}d"
-                                isMiniDone -> "⚡ Mini-Win Active • 🔥${streak}d"
+                                isMiniDone -> "⚡ Mini-Win Protected • 🔥${streak}d"
                                 h.reminderTime.isNotBlank() -> "🔥${streak}d • 🔔 ${h.reminderTime}"
-                                else -> "🔥${streak}d streak • Pending"
+                                else -> "🔥${streak}d streak • Tap ⚡ or ✓"
                             }
                             views.setTextViewText(row.metaId, statusMeta)
 
@@ -1262,7 +1137,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                             )
                             views.setTextColor(
                                 row.miniBtnId,
-                                if (isMiniDone) AColor.BLACK else AColor.parseColor("#FBBF24")
+                                if (isMiniDone) AColor.BLACK else argb(0xFFFBBF24L)
                             )
 
                             views.setTextViewText(row.doneBtnId, "✓")
@@ -1273,7 +1148,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                             )
                             views.setTextColor(
                                 row.doneBtnId,
-                                if (isFullDone) AColor.BLACK else AColor.parseColor("#34D399")
+                                if (isFullDone) AColor.BLACK else argb(0xFF34D399L)
                             )
 
                             val miniPending = ProWidgetPinHelper.buildBroadcastPending(
@@ -1315,7 +1190,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
 }
 
 // ============================================================================
-// 6. PRO HOME SCREEN WIDGET 3: FUTURISTIC ALPHA MISSIONS HUD
+// 6. PRO HOME SCREEN WIDGET 3: ALPHA MISSIONS KINETIC HUD
 // ============================================================================
 class TaskWidgetProvider : AppWidgetProvider() {
 
@@ -1362,6 +1237,7 @@ class TaskWidgetProvider : AppWidgetProvider() {
                 if (ids.isEmpty()) return
 
                 val storage = StudioStorageManager(context)
+                val now = LocalTime.now()
                 val tasks = storage.loadTasksOnly()
                     .sortedWith(compareBy<TodoTask> { it.isCompleted }.thenBy { it.priority.ordinal })
                 val surfaceStyle = storage.getWidgetSurfaceStyle()
@@ -1369,12 +1245,14 @@ class TaskWidgetProvider : AppWidgetProvider() {
                 val totalCount = tasks.size
                 val doneCount = tasks.count { it.isCompleted }
                 val pendingCount = totalCount - doneCount
+                val hasCriticalPending = tasks.any { !it.isCompleted && it.priority == TodoPriority.P1_CRITICAL }
+                val isUrgentEvening = now.hour >= 19 && (hasCriticalPending || pendingCount >= 2)
                 val fraction = if (totalCount == 0) 1f else doneCount.toFloat() / totalCount.toFloat()
 
                 val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
                     fraction = fraction,
-                    startColor = 0xFFF97316.toInt(),
-                    endColor = 0xFFFBBF24.toInt()
+                    startColor = if (isUrgentEvening) argb(0xFFF43F5EL) else argb(0xFFF97316L),
+                    endColor = argb(0xFFFBBF24L)
                 )
 
                 val rowDefs = listOf(
@@ -1396,15 +1274,27 @@ class TaskWidgetProvider : AppWidgetProvider() {
 
                 for (widgetId in ids) {
                     val views = RemoteViews(context.packageName, R.layout.task_widget_layout)
-                    views.setInt(R.id.task_widget_root, "setBackgroundResource", ProWidgetPinHelper.cardBackgroundFor(surfaceStyle))
+                    views.setInt(
+                        R.id.task_widget_root,
+                        "setBackgroundResource",
+                        ProWidgetPinHelper.cardBackgroundFor(surfaceStyle, isUrgent = isUrgentEvening)
+                    )
                     views.setTextViewText(R.id.task_widget_header_score, "$pendingCount Left")
                     views.setImageViewBitmap(R.id.task_widget_progress_img, progressBmp)
                     views.setTextViewText(
                         R.id.task_widget_subtitle,
-                        if (pendingCount == 0 && totalCount > 0) {
-                            "🏆 All priority missions cleared!"
-                        } else {
-                            "Tap ✓ to finish mission & cancel follow-up alarm"
+                        when {
+                            pendingCount == 0 && totalCount > 0 -> "🏆 All priority missions cleared!"
+                            hasCriticalPending -> "🔥 P1 Critical Mission pending — Execute now"
+                            else -> BrainMoodCalculator.formatMidnightUrgency(pendingCount, 0, now)
+                        }
+                    )
+                    views.setTextColor(
+                        R.id.task_widget_subtitle,
+                        when {
+                            pendingCount == 0 && totalCount > 0 -> argb(0xFF34D399L)
+                            hasCriticalPending -> argb(0xFFFDA4AFL)
+                            else -> argb(0xFFCBD5E1L)
                         }
                     )
 
@@ -1418,6 +1308,11 @@ class TaskWidgetProvider : AppWidgetProvider() {
                         if (i < tasks.size) {
                             val t = tasks[i]
                             views.setViewVisibility(row.rowId, View.VISIBLE)
+                            views.setInt(
+                                row.rowId,
+                                "setBackgroundResource",
+                                if (t.isCompleted) R.drawable.widget_row_bg_done else R.drawable.widget_row_bg
+                            )
                             views.setTextViewText(row.titleId, t.title)
 
                             val meta = buildString {
@@ -1434,7 +1329,7 @@ class TaskWidgetProvider : AppWidgetProvider() {
                             )
                             views.setTextColor(
                                 row.btnId,
-                                if (t.isCompleted) AColor.BLACK else AColor.parseColor("#34D399")
+                                if (t.isCompleted) AColor.BLACK else argb(0xFF34D399L)
                             )
 
                             val togglePending = ProWidgetPinHelper.buildBroadcastPending(
