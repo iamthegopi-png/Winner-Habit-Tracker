@@ -9,7 +9,7 @@ import java.util.Locale
 import java.util.UUID
 
 // ============================================================================
-// 1. LIQUID GLASS TITANIUM COLOR SYSTEM & LIVING ENVIRONMENTS
+// 1. LIQUID GLASS TITANIUM COLOR SYSTEM, ENVIRONMENTS & SOUND PRESETS
 // ============================================================================
 object AppColors {
     val BgDeep = Color(0xFF04060B)
@@ -107,12 +107,26 @@ enum class StudioEnvironment(
     )
 }
 
+enum class StudioSoundPreset(
+    val label: String,
+    val emoji: String,
+    val subtitle: String
+) {
+    AURORA_CRYSTAL("Aurora Crystal", "✨", "Lush crystal bell cascade"),
+    TITANIUM_PULSE("Titanium Pulse", "⚡", "Sharp high-clarity action chime"),
+    ZEN_BOWL("Zen Singing Bowl", "🧘", "Warm resonant 528Hz harmonic"),
+    APEX_FANFARE("Apex Rise", "🎺", "Bright ascending victory triad"),
+    SOFT_HORIZON("Soft Horizon", "🌅", "Calm, airy modern notification")
+}
+
 @Immutable
 data class StudioAudioPrefs(
     val loudBoostEnabled: Boolean = true,
     val silenceOnHardwareKeys: Boolean = true,
     val followUpNudgeEnabled: Boolean = true,
-    val vibrateOnAlarm: Boolean = true
+    val vibrateOnAlarm: Boolean = true,
+    val defaultSoundUri: String = "",
+    val defaultSoundPreset: StudioSoundPreset = StudioSoundPreset.AURORA_CRYSTAL
 )
 
 enum class SanctuaryReadingTheme(
@@ -170,23 +184,34 @@ enum class SanctuaryReadingTheme(
 }
 
 // ============================================================================
-// 2. REACTIVE BRAIN MOOD & WIDGET MODELS
+// 2. STUDIO BRAIN MOOD, NEURAL TELEMETRY & PRO WIDGET MODELS
 // ============================================================================
 enum class BrainMoodState(
     val label: String,
-    val badgeText: String
+    val badgeText: String,
+    val neuralStateDesc: String
 ) {
-    RADIANT_HAPPY("Peak Mind", "THRIVING"),
-    FOCUSED_GOOD("Locked In", "ON TRACK"),
-    TIRED_SLIPPING("Slipping", "HURRY UP"),
-    ROTTEN_SAD("Exhausted", "AT RISK")
+    RADIANT_HAPPY("Peak Mind", "THRIVING", "Peak Synaptic Flow • All systems radiant"),
+    FOCUSED_GOOD("Locked In", "ON TRACK", "High Clarity • Momentum building steadily"),
+    TIRED_SLIPPING("Slipping", "HURRY UP", "Neural Drift • Launch a 2-Min Ignition now"),
+    ROTTEN_SAD("Exhausted", "AT RISK", "Critical Dip • Rescue with 1 Mini-Win today")
 }
 
 enum class BrainWidgetColorPref(val label: String) {
-    AUTO_DYNAMIC("Auto (Blue → Purple → Green)"),
-    EMERALD_GREEN("Emerald Green"),
-    SAPPHIRE_BLUE("Sapphire Blue"),
-    COSMIC_PURPLE("Cosmic Purple")
+    AUTO_DYNAMIC("Auto (Blue → Purple → Emerald)"),
+    EMERALD_GREEN("Emerald Radiance"),
+    SAPPHIRE_BLUE("Sapphire Glass"),
+    COSMIC_PURPLE("Cosmic Violet"),
+    OBSIDIAN_TITANIUM("Obsidian Titanium")
+}
+
+enum class WidgetSurfaceStyle(
+    val label: String,
+    val description: String
+) {
+    VIVID_STUDIO("Vivid Studio", "Rich multi-stop studio gradient surfaces"),
+    FROSTED_GLASS("Frosted Glass", "Translucent VisionOS-style glass backdrop"),
+    PURE_OLED("Pure OLED", "Pitch-black luxury frame for OLED displays")
 }
 
 @Immutable
@@ -198,6 +223,8 @@ data class BrainMoodSnapshot(
     val habitsTotal: Int,
     val tasksDone: Int,
     val tasksTotal: Int,
+    val vitalityPercent: Int,
+    val peakStreakDays: Int,
     val ratioText: String,
     val subtitleText: String,
     val headlineText: String,
@@ -484,7 +511,7 @@ data class NotificationHealthStatus(
 }
 
 // ============================================================================
-// 5. GOALS (WITH VISION PHOTO), HABITS (WITH INLINE NOTES + PHOTO), TASKS, JOURNAL & VAULT
+// 5. GOALS, HABITS, TASKS, JOURNAL & VAULT MODELS
 // ============================================================================
 @Immutable
 data class GoalWorkLog(
