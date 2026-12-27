@@ -59,7 +59,6 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
@@ -113,7 +112,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // ============================================================================
-// 1. DEFAULT GENERAL NOTIFICATION SOUND STUDIO COMPONENT (NEW IN v11.0)
+// 1. DEFAULT GENERAL NOTIFICATION SOUND STUDIO COMPONENT
 // ============================================================================
 @Composable
 fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
@@ -195,7 +194,6 @@ fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
                 }
             }
 
-            // Active Default Tone Readout + Live Test Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,7 +204,11 @@ fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Text(
                         text = "ACTIVE GENERAL TONE",
                         color = AppColors.TextSecondary,
@@ -232,7 +234,6 @@ fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
                 }
             }
 
-            // 5 Studio Built-in Presets (Tap to Select & Preview Immediately)
             Text(
                 text = "STUDIO BUILT-IN PRESETS (TAP TO PREVIEW)",
                 color = AppColors.TextSecondary,
@@ -273,7 +274,6 @@ fun DefaultGeneralNotificationToneCard(vm: HabitTrackerViewModel) {
                 }
             }
 
-            // Import from Phone Audio or System Ringtone Picker
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -383,10 +383,8 @@ fun StudioEnvironmentAndAudioModal(
                     }
                 }
 
-                // Customizable Default General Notification Tone Studio
                 DefaultGeneralNotificationToneCard(vm = vm)
 
-                // Living Environment Picker
                 StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -465,7 +463,6 @@ fun StudioEnvironmentAndAudioModal(
                     }
                 }
 
-                // Studio Alarm Audio & Hardware-Silence Engine Controls
                 StudioGlassCard(
                     cornerRadius = 22.dp,
                     accentColor = AppColors.MintGlow,
@@ -537,7 +534,7 @@ fun StudioEnvironmentAndAudioModal(
                                     ReminderScheduler.scheduleTestNotificationInSeconds(
                                         context = context,
                                         seconds = 5,
-                                        customSoundUri = "" // Tests the user's configured Global Default Tone!
+                                        customSoundUri = ""
                                     )
                                     Toast.makeText(
                                         context,
@@ -584,7 +581,11 @@ private fun AudioToggleSettingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp)
+        ) {
             Text(title, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
             Text(subtitle, color = AppColors.TextSecondary, fontSize = 10.5.sp, lineHeight = 14.sp)
         }
@@ -1206,7 +1207,6 @@ fun NotificationAndBatteryShieldDialog(
                     }
                 }
 
-                // Customizable Default General Notification Tone directly accessible here too!
                 DefaultGeneralNotificationToneCard(vm = vm)
 
                 ShieldCheckItemRow(
@@ -2527,7 +2527,7 @@ fun StudioCreateOrEditNoteDialog(
 }
 
 // ============================================================================
-// 7. SOOTHING FOCUS STUDIO, ANALYTICS & SMOOTH AUTOMATED BACKUP / RESTORE VAULT
+// 7. SOOTHING FOCUS STUDIO & EXECUTION ANALYTICS
 // ============================================================================
 @Composable
 fun FocusTimerStudioDialog(
@@ -2904,7 +2904,7 @@ fun StatBox(
 }
 
 // ============================================================================
-// 8. SMOOTH AUTOMATED BACKUP & 1-TAP TIME-MACHINE RESTORE VAULT (NEW IN v11.0)
+// 8. SMOOTH AUTOMATED BACKUP & 1-TAP TIME-MACHINE RESTORE VAULT
 // ============================================================================
 @Composable
 fun GoogleDriveBackupVaultDialog(
@@ -2920,7 +2920,6 @@ fun GoogleDriveBackupVaultDialog(
         vm.refreshBackupStatus(context)
     }
 
-    // Link a single persistent Auto-Sync file once (Google Drive or Device Documents)
     val linkAutoSyncLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -3188,7 +3187,11 @@ fun GoogleDriveBackupVaultDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
+                                    ) {
                                         Text(
                                             text = snap.timestampLabel,
                                             color = AppColors.TextPrimary,
