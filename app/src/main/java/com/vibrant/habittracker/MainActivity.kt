@@ -1,9 +1,11 @@
 package com.vibrant.habittracker
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -19,7 +21,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,11 +37,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        silenceIfLaunchedFromNotification(intent)
+
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -60,9 +63,16 @@ class MainActivity : ComponentActivity() {
                     onSurface = AppColors.TextPrimary
                 )
             ) {
-                AlphaExecutionStudioApp(resumeTick = resumeSignal.intValue)
+                AlphaMasterpieceStudioApp(resumeTick = resumeSignal.intValue)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        silenceIfLaunchedFromNotification(intent)
+        resumeSignal.intValue += 1
     }
 
     override fun onResume() {
@@ -70,15 +80,33 @@ class MainActivity : ComponentActivity() {
         resumeSignal.intValue += 1
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            val prefs = StudioStorageManager(this).getAudioPrefs()
+            if (prefs.silenceOnHardwareKeys && AlarmSoundForegroundService.isAlarmRinging) {
+                AlarmSoundForegroundService.stopActiveAlarm(this)
+                CelebrationSoundEngine.stopActiveCustomSound()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDestroy() {
         CelebrationSoundEngine.stopAmbientSound()
         CelebrationSoundEngine.stopActiveCustomSound()
         super.onDestroy()
     }
+
+    private fun silenceIfLaunchedFromNotification(intent: Intent?) {
+        if (intent?.getBooleanExtra("EXTRA_SILENCE_ON_OPEN", false) == true) {
+            AlarmSoundForegroundService.stopActiveAlarm(this)
+        }
+    }
 }
 
 @Composable
-fun AlphaExecutionStudioApp(
+fun AlphaMasterpieceStudioApp(
     resumeTick: Int,
     vm: HabitTrackerViewModel = viewModel()
 ) {
@@ -105,9 +133,16 @@ fun AlphaExecutionStudioApp(
 
     LaunchedEffect(resumeTick) {
         if (resumeTick > 0) {
-            vm.refreshNotificationHealth(context)
-            vm.checkAndAutoRenewDailyTasks(context, forceRenewForTesting = false)
-            vm.refreshCachedMetrics()
+            // Sync any check-offs made via home widgets or notification "✓ Done" button
+            vm.initializeOrRefreshFromDisk(context)
+        }
+    }
+
+    var alarmRingingNow by remember { mutableStateOf(AlarmSoundForegroundService.isAlarmRinging) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            alarmRingingNow = AlarmSoundForegroundService.isAlarmRinging
+            delay(750L)
         }
     }
 
@@ -115,6 +150,7 @@ fun AlphaExecutionStudioApp(
     var currentTab by remember { mutableIntStateOf(0) }
     var showSentinelModal by remember { mutableStateOf(false) }
     var showBrainWidgetStudio by remember { mutableStateOf(false) }
+    var showEnvironmentStudio by remember { mutableStateOf(false) }
     var showNotificationShieldModal by remember { mutableStateOf(false) }
     var showAnalyticsSheet by remember { mutableStateOf(false) }
     var showCloudVaultModal by remember { mutableStateOf(false) }
@@ -122,24 +158,24 @@ fun AlphaExecutionStudioApp(
     var showHabitDialog by remember { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
-    val skyColors = rememberTimeOfDayAmbientColors()
     val pendingTopThree = vm.cachedTopThreeSlots.value.count { !it.isDone }
     val rescueAlerts = vm.cachedRescuableHabits.value.size
     val executeBadgeCount = rescueAlerts + pendingTopThree
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(colors = skyColors))
-            .systemBarsPadding()
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Living Studio Environment Backdrop (Aurora / Sky / Ocean / Solar / OLED)
+        LivingEnvironmentBackground(environment = vm.studioEnvironment.value)
+
         Scaffold(
             containerColor = Color.Transparent,
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding(),
             topBar = {
                 AlphaTitaniumTopBar(
                     vm = vm,
                     onOpenSentinelSheet = { showSentinelModal = true },
-                    onOpenBrainStudio = { showBrainWidgetStudio = true },
+                    onOpenEnvironmentStudio = { showEnvironmentStudio = true },
                     onOpenNotifShield = {
                         vm.refreshNotificationHealth(context)
                         showNotificationShieldModal = true
@@ -165,6 +201,20 @@ fun AlphaExecutionStudioApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
+                // Live Alarm Silence Banner (Appears while an alarm is actively ringing)
+                AnimatedVisibility(
+                    visible = alarmRingingNow,
+                    enter = expandVertically(tween(200)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+                ) {
+                    ActiveAlarmRingingBanner(
+                        onSilence = {
+                            vm.silenceActiveAlarm(context)
+                            alarmRingingNow = false
+                        }
+                    )
+                }
+
                 AnimatedVisibility(
                     visible = vm.isFocusTimerRunning.value,
                     enter = expandVertically(tween(220)) + fadeIn(tween(220)),
@@ -190,6 +240,7 @@ fun AlphaExecutionStudioApp(
                             vm = vm,
                             onOpenSentinelSheet = { showSentinelModal = true },
                             onOpenBrainStudio = { showBrainWidgetStudio = true },
+                            onJumpToExecute = { currentTab = 3 },
                             onNewHabit = {
                                 editingHabit = null
                                 showHabitDialog = true
@@ -232,11 +283,18 @@ fun AlphaExecutionStudioApp(
             }
         }
 
-        // Global 2-Minute Ignition Lock-In Overlay (Triggered from any tab)
+        // Global 2-Minute Ignition Lock-In Modal
         if (vm.ignitionState.value.isActive) {
             IgnitionLockInModal(
                 vm = vm,
                 onOpenFocusStudio = { showFocusTimerModal = true }
+            )
+        }
+
+        if (showEnvironmentStudio) {
+            StudioEnvironmentAndAudioModal(
+                vm = vm,
+                onDismiss = { showEnvironmentStudio = false }
             )
         }
 
@@ -295,7 +353,7 @@ fun AlphaExecutionStudioApp(
                     showHabitDialog = false
                     editingHabit = null
                 },
-                onSave = { id, title, emoji, cat, tod, cue, miniVersion, type, col, target, unit, step, reminder, customSound ->
+                onSave = { id, title, emoji, cat, tod, cue, miniVersion, notes, photoUri, type, col, target, unit, step, reminder, customSound ->
                     CelebrationSoundEngine.stopActiveCustomSound()
                     vm.saveOrUpdateHabit(
                         context = context,
@@ -306,6 +364,8 @@ fun AlphaExecutionStudioApp(
                         timeOfDay = tod,
                         cue = cue,
                         miniVersion = miniVersion,
+                        notes = notes,
+                        photoUri = photoUri,
                         type = type,
                         colorHex = col,
                         targetValue = target,
