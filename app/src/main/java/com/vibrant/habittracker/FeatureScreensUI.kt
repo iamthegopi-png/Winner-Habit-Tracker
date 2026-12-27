@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
@@ -72,6 +73,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,13 +103,14 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 // ============================================================================
-// TAB 0: STUDIO HABIT TRACKER (2-Min Ignite, Mini-Wins & Top-3 Pins)
+// TAB 0: STUDIO HABIT TRACKER (Inline Notes, Vision Photos, Win Ribbon & Ignite)
 // ============================================================================
 @Composable
 fun StudioHabitTrackerSection(
     vm: HabitTrackerViewModel,
     onOpenSentinelSheet: () -> Unit,
     onOpenBrainStudio: () -> Unit,
+    onJumpToExecute: () -> Unit,
     onNewHabit: () -> Unit,
     onEditHabit: (Habit) -> Unit,
     onLaunchFocusTimer: (Habit) -> Unit
@@ -130,6 +133,8 @@ fun StudioHabitTrackerSection(
         }
     }
 
+    val brainSnap = vm.cachedBrainSnapshot.value
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -138,14 +143,25 @@ fun StudioHabitTrackerSection(
         item(key = "brain_mood_card") {
             StaggeredEntrance(index = 0) {
                 BrainMoodDashboardCard(
-                    snapshot = vm.cachedBrainSnapshot.value,
+                    snapshot = brainSnap,
                     onOpenWidgetStudio = onOpenBrainStudio
                 )
             }
         }
 
-        item(key = "sentinel_hero") {
+        item(key = "daily_win_ribbon") {
             StaggeredEntrance(index = 1) {
+                DailyWinRibbonCard(
+                    winFraction = vm.cachedDailyWinFraction.floatValue,
+                    completedCount = brainSnap.completedCount,
+                    totalCount = brainSnap.totalCount,
+                    onJumpToExecute = onJumpToExecute
+                )
+            }
+        }
+
+        item(key = "sentinel_hero") {
+            StaggeredEntrance(index = 2) {
                 SentinelHeroCard(
                     vm = vm,
                     onOpenSentinelSheet = onOpenSentinelSheet
@@ -154,7 +170,7 @@ fun StudioHabitTrackerSection(
         }
 
         item(key = "daily_quests") {
-            StaggeredEntrance(index = 2) {
+            StaggeredEntrance(index = 3) {
                 DailyBonusQuestsRow(
                     quests = vm.cachedDailyQuests.value,
                     onClaimQuest = { vm.claimDailyQuest(context, it) }
@@ -163,7 +179,7 @@ fun StudioHabitTrackerSection(
         }
 
         item(key = "seven_day_strip") {
-            StaggeredEntrance(index = 3) {
+            StaggeredEntrance(index = 4) {
                 InteractiveSevenDayCalendarStrip(
                     habits = vm.habits,
                     selectedDate = vm.selectedDate.value,
@@ -252,7 +268,7 @@ fun StudioHabitTrackerSection(
 
         itemsIndexed(filteredHabits, key = { _, h -> h.id }) { idx, habit ->
             val isPinned = vm.isPinnedTopThree(habit.id, isHabit = true)
-            StaggeredEntrance(index = (idx + 4).coerceAtMost(7)) {
+            StaggeredEntrance(index = (idx + 5).coerceAtMost(7)) {
                 StudioHabitCard(
                     habit = habit,
                     selectedDate = vm.selectedDate.value,
@@ -266,10 +282,11 @@ fun StudioHabitTrackerSection(
                             targetId = habit.id,
                             isHabit = true,
                             title = habit.title,
-                            tinyStepHint = habit.miniVersion
+                            tinyStepHint = habit.miniVersion.ifBlank { habit.notes.lines().firstOrNull().orEmpty() }
                         )
                     },
                     onTogglePinTopThree = { vm.toggleTopThreePin(context, habit.id, isHabit = true) },
+                    onSaveQuickNotes = { updatedText -> vm.updateHabitNotesQuick(context, habit.id, updatedText) },
                     onDecrement = {
                         val cur = habit.valueOn(vm.selectedDate.value)
                         vm.setHabitMeasurement(
@@ -396,6 +413,7 @@ fun StudioHabitCard(
     onMiniWin: () -> Unit,
     onIgnite: () -> Unit,
     onTogglePinTopThree: () -> Unit,
+    onSaveQuickNotes: (String) -> Unit,
     onDecrement: () -> Unit,
     onToggleAnyDate: (LocalDate) -> Unit,
     onOpenCustomValue: () -> Unit,
@@ -410,6 +428,12 @@ fun StudioHabitCard(
     val progress = habit.progressOn(selectedDate)
     val streak = remember(habit.logs, habit.miniWinDates, selectedDate) { habit.currentStreak() }
     var sparkTrigger by remember { mutableIntStateOf(0) }
+
+    // Inline Expandable Habit Notes & Vision Photo state
+    var notesExpanded by remember { mutableStateOf(false) }
+    var editingNotesInline by remember { mutableStateOf(false) }
+    var notesDraft by remember(habit.notes) { mutableStateOf(habit.notes) }
+    val hasNotesOrPhoto = habit.notes.isNotBlank() || habit.photoUri.isNotBlank()
 
     val scale by animateFloatAsState(
         targetValue = if (isFullDone) 1.06f else 1f,
@@ -433,7 +457,7 @@ fun StudioHabitCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onEdit() }
+                        .clickable { notesExpanded = !notesExpanded }
                         .padding(end = 10.dp)
                 ) {
                     Box(
@@ -528,9 +552,50 @@ fun StudioHabitCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            // Easy-View Collapsed Note Preview (Always Readable at a Glance, 1-Tap to Expand Full Note + Photo)
+            if (habit.notes.isNotBlank() && !notesExpanded) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = AppColors.BgSurface.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.7.dp, habit.accentColor.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { notesExpanded = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = null,
+                            tint = habit.accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = habit.notes,
+                            color = AppColors.Platinum,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = "Expand notes",
+                            tint = AppColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
 
-            // Quick Execution Row: Streak, Mini-Win Button, 2-Min Ignite & Pin Top-3
+            Spacer(Modifier.height(9.dp))
+
+            // Quick Execution Row: Streak, Mini-Win, Notes Toggle, 2-Min Ignite & Pin Top-3
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -538,16 +603,16 @@ fun StudioHabitCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(color = AppColors.SolarGold.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
                         Text(
                             text = "🔥 $streak d",
                             color = AppColors.SolarGold,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
                     if (!isFullDone) {
@@ -561,22 +626,51 @@ fun StudioHabitCard(
                             }
                         ) {
                             Text(
-                                text = if (isMiniDone) "⚡ Mini ✓" else "⚡ Mini-Win",
+                                text = if (isMiniDone) "⚡ Mini ✓" else "⚡ Mini",
                                 color = if (isMiniDone) Color.Black else AppColors.SolarGold,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
+                    }
+                    Surface(
+                        color = if (notesExpanded) habit.accentColor.copy(alpha = 0.24f) else AppColors.BgCardElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            width = 0.7.dp,
+                            color = if (notesExpanded || hasNotesOrPhoto) habit.accentColor.copy(alpha = 0.5f) else AppColors.BorderSubtle
+                        ),
+                        modifier = Modifier.studioBounceClick {
+                            if (!hasNotesOrPhoto && !notesExpanded) {
+                                notesExpanded = true
+                                editingNotesInline = true
+                            } else {
+                                notesExpanded = !notesExpanded
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = when {
+                                habit.photoUri.isNotBlank() && habit.notes.isNotBlank() -> "📝🖼️"
+                                habit.photoUri.isNotBlank() -> "🖼️ Photo"
+                                habit.notes.isNotBlank() -> "📝 Note"
+                                else -> "+ Note"
+                            },
+                            color = if (notesExpanded || hasNotesOrPhoto) habit.accentColor else AppColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
                     }
                     if (habit.type == HabitType.MEASUREMENT || habit.type == HabitType.FOCUS_TIMER) {
                         Surface(color = habit.accentColor.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
                             Text(
                                 text = "${valueToday.cleanStr()}/${habit.targetValue.cleanStr()} ${habit.unit}",
                                 color = habit.accentColor,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -599,6 +693,136 @@ fun StudioHabitCard(
                     }
                     SmallToolPillButton(Icons.Default.Edit, AppColors.TextSecondary, onEdit)
                     SmallToolPillButton(Icons.Default.Delete, AppColors.TextMuted, onDelete)
+                }
+            }
+
+            // Expandable Full Habit Playbook Drawer (Complete Notes + Vision Photo + Quick Inline Edit)
+            AnimatedVisibility(
+                visible = notesExpanded,
+                enter = expandVertically(tween(240)) + fadeIn(tween(240)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AppColors.BgSurface)
+                        .border(0.9.dp, habit.accentColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "📝 HABIT NOTES & VISION",
+                            color = habit.accentColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = habit.accentColor.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable {
+                                    if (editingNotesInline) {
+                                        onSaveQuickNotes(notesDraft)
+                                        editingNotesInline = false
+                                    } else {
+                                        notesDraft = habit.notes
+                                        editingNotesInline = true
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (editingNotesInline) "Save ✓" else "Quick Edit",
+                                    color = habit.accentColor,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ExpandLess,
+                                contentDescription = "Collapse",
+                                tint = AppColors.TextSecondary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable {
+                                        editingNotesInline = false
+                                        notesExpanded = false
+                                    }
+                            )
+                        }
+                    }
+
+                    if (habit.photoUri.isNotBlank()) {
+                        AsyncImage(
+                            model = Uri.parse(habit.photoUri),
+                            contentDescription = "Habit Vision Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(136.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(0.8.dp, habit.accentColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        )
+                    }
+
+                    if (editingNotesInline) {
+                        OutlinedTextField(
+                            value = notesDraft,
+                            onValueChange = { notesDraft = it },
+                            placeholder = { Text("Write workout sets, study checklist, or motivation notes...") },
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { editingNotesInline = false }) {
+                                Text("Cancel", fontSize = 12.sp)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Button(
+                                onClick = {
+                                    onSaveQuickNotes(notesDraft)
+                                    editingNotesInline = false
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = habit.accentColor),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text("Save Note", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    } else if (habit.notes.isNotBlank()) {
+                        Text(
+                            text = habit.notes,
+                            color = AppColors.TextPrimary,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp
+                        )
+                    } else {
+                        Text(
+                            text = "No notes saved yet. Tap 'Quick Edit' to jot down your checklist or routine.",
+                            color = AppColors.TextMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    if (habit.reminderTime.isNotBlank()) {
+                        Text(
+                            text = "🔔 Daily Alarm: ${habit.reminderTime}${if (habit.customSoundUri.isNotBlank()) " • 🎵 Custom Loud Sound" else ""}",
+                            color = AppColors.CyberCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
@@ -693,7 +917,7 @@ fun StudioSevenDayInteractiveStrip(
 }
 
 // ============================================================================
-// TAB 1: GOAL ACHIEVEMENT & DAILY WORK MONITOR
+// TAB 1: GOAL ACHIEVEMENT & DAILY WORK MONITOR (With Cinematic Vision Photos)
 // ============================================================================
 @Composable
 fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
@@ -737,7 +961,7 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
                                 )
                                 Spacer(Modifier.height(3.dp))
                                 Text(
-                                    text = "Deadlines & Daily Execution",
+                                    text = "Deadlines, Vision & Daily Work",
                                     color = AppColors.TextPrimary,
                                     fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold
@@ -808,7 +1032,7 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Define a deadline and log daily progress step by step.",
+                            text = "Add a deadline, vision photo, and log daily progress step by step.",
                             color = AppColors.TextSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
@@ -851,8 +1075,8 @@ fun StudioGoalsAchievementSection(vm: HabitTrackerViewModel) {
                 showCreateGoal = false
                 editingGoal = null
             },
-            onSave = { id, title, emoji, cat, desc, deadlineIso, target, unit, colorHex ->
-                vm.saveOrUpdateGoal(context, id, title, emoji, cat, desc, deadlineIso, target, unit, colorHex)
+            onSave = { id, title, emoji, cat, desc, photoUri, deadlineIso, target, unit, colorHex ->
+                vm.saveOrUpdateGoal(context, id, title, emoji, cat, desc, photoUri, deadlineIso, target, unit, colorHex)
                 showCreateGoal = false
                 editingGoal = null
             }
@@ -910,6 +1134,20 @@ fun StudioGoalCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (goal.photoUri.isNotBlank()) {
+                AsyncImage(
+                    model = Uri.parse(goal.photoUri),
+                    contentDescription = "Goal Vision Banner",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(132.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(0.8.dp, goal.accentColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1144,7 +1382,7 @@ fun StudioGoalCard(
 }
 
 // ============================================================================
-// TAB 2: MISSION MATRIX (With 2-Min Ignition, Tiny First Step & Top-3 Pins)
+// TAB 2: MISSION MATRIX (2-Min Ignition, Tiny Step, Custom Loud Alarm & Top-3)
 // ============================================================================
 @Composable
 fun StudioTodoMatrixSection(
@@ -1418,7 +1656,7 @@ fun StudioTodoCard(
                     }
                     if (task.reminderTime.isNotBlank()) {
                         Text(
-                            text = "🔔 ${task.reminderTime}",
+                            text = "🔔 ${task.reminderTime}${if (task.customSoundUri.isNotBlank()) " 🎵" else ""}",
                             color = AppColors.CyberCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1480,7 +1718,7 @@ fun StudioTodoCard(
 }
 
 // ============================================================================
-// TAB 3: NEW EXECUTION COCKPIT (Autopilot, 2-Min Ignition, Top 3, Rescue & If-Then)
+// TAB 3: EXECUTION COCKPIT (Autopilot + Habit Notes, 2-Min Ignition, Top-3, Rescue)
 // ============================================================================
 @Composable
 fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
@@ -1489,6 +1727,15 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
     val topThreeSlots = vm.cachedTopThreeSlots.value
     val rescuableHabits = vm.cachedRescuableHabits.value
     val topBlocker = vm.cachedTopBlocker.value
+    val countdownLabel = rememberMidnightCountdownLabel()
+
+    val recommendedHabitNotes = remember(recommended, vm.habits.toList()) {
+        if (recommended != null && recommended.isHabit) {
+            vm.habits.find { it.id == recommended.id }?.notes.orEmpty()
+        } else {
+            ""
+        }
+    }
 
     var showTopThreePicker by remember { mutableStateOf(false) }
     var showObstacleDialog by remember { mutableStateOf(false) }
@@ -1507,7 +1754,7 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. AUTOPILOT "DO THIS RIGHT NOW" CARD (Kills Decision Fatigue)
+        // 1. AUTOPILOT "DO THIS RIGHT NOW" CARD
         item(key = "autopilot_card") {
             StaggeredEntrance(index = 0) {
                 val accent = recommended?.let { Color(it.accentHex) } ?: AppColors.MintGlow
@@ -1542,9 +1789,9 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
                                 )
                             }
                             Text(
-                                text = "DO THIS RIGHT NOW",
-                                color = AppColors.TextSecondary,
-                                fontSize = 10.sp,
+                                text = "⏳ $countdownLabel",
+                                color = AppColors.SolarGold,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1584,9 +1831,34 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
                                 }
                             }
 
+                            if (recommendedHabitNotes.isNotBlank()) {
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    color = AppColors.BgSurface,
+                                    shape = RoundedCornerShape(13.dp),
+                                    border = BorderStroke(0.7.dp, accent.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(11.dp)) {
+                                        Text(
+                                            text = "📝 HABIT NOTES",
+                                            color = accent,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = recommendedHabitNotes,
+                                            color = AppColors.Platinum,
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                }
+                            }
+
                             Spacer(Modifier.height(14.dp))
 
-                            // Primary Action: 2-Minute Ignition Sprint
                             Button(
                                 onClick = {
                                     vm.startIgnitionSprint(
@@ -1594,7 +1866,9 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
                                         targetId = recommended.id,
                                         isHabit = recommended.isHabit,
                                         title = recommended.title,
-                                        tinyStepHint = recommended.miniVersion
+                                        tinyStepHint = recommended.miniVersion.ifBlank {
+                                            recommendedHabitNotes.lines().firstOrNull().orEmpty()
+                                        }
                                     )
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = accent),
@@ -1616,7 +1890,6 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
 
                             Spacer(Modifier.height(8.dp))
 
-                            // Secondary Friction-Buster Controls
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1677,7 +1950,7 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
                                     .padding(vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("🏆", fontSize = 38.sp)
+                                Text("👑", fontSize = 40.sp)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = "Peak Execution — Everything Done!",
@@ -1698,7 +1971,7 @@ fun StudioExecutionCockpitSection(vm: HabitTrackerViewModel) {
             }
         }
 
-        // 2. STREAK RESCUE ALERT BANNER (Never Miss Twice)
+        // 2. STREAK RESCUE ALERT BANNER
         if (rescuableHabits.isNotEmpty()) {
             item(key = "streak_rescue_banner") {
                 StudioGlassCard(
