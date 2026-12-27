@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Auto-Configure Alpha Studio v10 Sovereign Project & Widgets
+      - name: Auto-Configure Alpha Studio v10 Masterpiece Project, Services & Widgets
         run: |
           mkdir -p app/src/main/java/com/vibrant/habittracker
           mkdir -p app/src/main/res/drawable
@@ -78,7 +78,7 @@ jobs:
           }
           EOF
 
-          # 4. Create app/build.gradle.kts
+          # 4. Create app/build.gradle.kts (Release-Optimized)
           cat << 'EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
@@ -95,7 +95,7 @@ jobs:
                   minSdk = 26
                   targetSdk = 35
                   versionCode = 10
-                  versionName = "10.0.0-Sovereign"
+                  versionName = "10.0.0-Masterpiece"
               }
 
               buildTypes {
@@ -480,23 +480,21 @@ jobs:
               android:widgetCategory="home_screen" />
           EOF
 
-          # 8. Create AndroidManifest.xml with Full-Screen Alarm, Foreground Service & Control Receiver
+          # 8. Create AndroidManifest.xml with Foreground Alarm Audio Service + Control Receiver + 3 Widgets
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:tools="http://schemas.android.com/tools">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.VIBRATE" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
               <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
               <application
                   android:allowBackup="true"
@@ -516,24 +514,12 @@ jobs:
                       </intent-filter>
                   </activity>
 
-                  <!-- Dedicated Lock-Screen Full-Screen Alarm Activity -->
-                  <activity
-                      android:name=".AlarmAlertActivity"
-                      android:exported="false"
-                      android:excludeFromRecents="true"
-                      android:launchMode="singleTop"
-                      android:showOnLockScreen="true"
-                      android:showWhenLocked="true"
-                      android:turnScreenOn="true"
-                      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-
-                  <!-- Dedicated Loud Audio & Hardware Button Silence Foreground Service -->
+                  <!-- Dedicated Studio Foreground Alarm Service (Zero Merging, Loud & Hardware-Key Silenceable) -->
                   <service
-                      android:name=".AlarmSoundService"
+                      android:name=".AlarmSoundForegroundService"
                       android:enabled="true"
                       android:exported="false"
-                      android:foregroundServiceType="systemExempted"
-                      tools:ignore="ForegroundServicePermission" />
+                      android:foregroundServiceType="mediaPlayback" />
 
                   <receiver
                       android:name=".MotivationReminderReceiver"
@@ -611,6 +597,6 @@ jobs:
       - name: Upload Optimized APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlphaStudio-v10-Sovereign-APK
+          name: AlphaStudio-v10-Masterpiece-APK
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
