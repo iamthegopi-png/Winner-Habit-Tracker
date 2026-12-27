@@ -113,7 +113,7 @@ class HabitTrackerViewModel : ViewModel() {
             scheduledRemindersCount = 0
         )
     )
-    val storageHealthText = mutableStateOf("Atomic Vault Active")
+    val storageHealthText = mutableStateOf("Full Media Vault Active")
 
     // Focus Timer State
     val activeFocusTitle = mutableStateOf("Deep Focus Session")
@@ -129,14 +129,15 @@ class HabitTrackerViewModel : ViewModel() {
     val celebrationSubtitle = mutableStateOf("")
     val celebrationXpEarned = mutableIntStateOf(25)
 
-    // Smooth Automated Backup & Rolling Snapshot State
+    // Full Media-Bundled (.ZIP) Automated Backup & Snapshot State
     val connectedGoogleEmail = mutableStateOf<String?>(null)
     val lastCloudBackup = mutableStateOf("Auto-saved locally")
     val autoCloudSync = mutableStateOf(true)
     val isSyncingCloud = mutableStateOf(false)
     val linkedAutoBackupUri = mutableStateOf<String?>(null)
     val linkedAutoBackupName = mutableStateOf("Not linked yet")
-    val autoSyncStatusText = mutableStateOf("Local Atomic Vault Active")
+    val autoSyncStatusText = mutableStateOf("Local Full Media Vault Active")
+    val mediaVaultSummary = mutableStateOf("0 Sounds • 0 Photos")
     val localSnapshots = mutableStateListOf<BackupSnapshotInfo>()
 
     private var persistJob: Job? = null
@@ -152,7 +153,7 @@ class HabitTrackerViewModel : ViewModel() {
     )
 
     // ========================================================================
-    // 1. STUDIO ENVIRONMENT, DEFAULT NOTIFICATION TONE & WIDGET CONTROLS
+    // 1. STUDIO ENVIRONMENT, DEFAULT TONE, HARDWARE AUTO-SNOOZE & WIDGET CONTROLS
     // ========================================================================
     fun setStudioEnvironment(context: Context, env: StudioEnvironment) {
         studioEnvironment.value = env
@@ -161,6 +162,15 @@ class HabitTrackerViewModel : ViewModel() {
 
     fun updateAudioPrefs(context: Context, updated: StudioAudioPrefs) {
         audioPrefs.value = updated
+        persistStateAsync(context)
+    }
+
+    fun setHardwareSnoozeMinutes(context: Context, minutes: Int) {
+        val safe = minutes.coerceIn(1, 120)
+        audioPrefs.value = audioPrefs.value.copy(
+            hardwareSnoozeMinutes = safe,
+            autoSnoozeOnHardwareKey = true
+        )
         persistStateAsync(context)
     }
 
@@ -204,10 +214,13 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 2. SMOOTH AUTOMATED BACKUP & 1-TAP SNAPSHOT RESTORE
+    // 2. FULL MEDIA-BUNDLED (.ZIP) AUTOMATIC BACKUP & 1-TAP RESTORE
     // ========================================================================
     fun refreshBackupStatus(context: Context) {
-        val storage = StudioStorageManager(context.applicationContext)
+        val appCtx = context.applicationContext
+        val storage = StudioStorageManager(appCtx)
+        val (sCount, pCount) = LocalMediaVault.getMediaCounts(appCtx)
+        mediaVaultSummary.value = "$sCount Sounds • $pCount Photos"
         linkedAutoBackupUri.value = storage.getLinkedAutoBackupUri()
         linkedAutoBackupName.value = storage.getLinkedAutoBackupName()
         autoSyncStatusText.value = storage.getLastAutoSyncStatus()
@@ -216,26 +229,31 @@ class HabitTrackerViewModel : ViewModel() {
         localSnapshots.addAll(storage.listLocalSnapshots())
     }
 
-    fun linkAutoSyncBackup(context: Context, uri: Uri): Boolean {
-        val storage = StudioStorageManager(context.applicationContext)
-        storage.setLinkedAutoBackupUri(uri)
-        autoCloudSync.value = true
-        val json = buildBackupJsonNow(context)
-        val ok = storage.syncToLinkedBackupFile(json)
-        refreshBackupStatus(context)
-        Toast.makeText(
-            context,
-            if (ok) "☁️ Auto-Sync linked & backed up seamlessly!" else "⚠️ Linked, but write failed—try another folder",
-            Toast.LENGTH_LONG
-        ).show()
-        return ok
+    fun linkAutoSyncBackup(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            val ok = withContext(Dispatchers.IO) {
+                val storage = StudioStorageManager(context.applicationContext)
+                storage.setLinkedAutoBackupUri(uri)
+                autoCloudSync.value = true
+                val json = buildBackupJsonNow(context)
+                storage.syncToLinkedBackupFile(json)
+            }
+            isSyncingCloud.value = false
+            refreshBackupStatus(context)
+            Toast.makeText(
+                context,
+                if (ok) "☁️ Full Media Auto-Sync (.zip) linked & backed up!" else "⚠️ Linked, but write failed—try another folder",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     fun unlinkAutoSyncBackup(context: Context) {
         val storage = StudioStorageManager(context.applicationContext)
         storage.setLinkedAutoBackupUri(null)
         refreshBackupStatus(context)
-        Toast.makeText(context, "Auto-Sync file unlinked (local snapshots still active)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Auto-Sync file unlinked (local media snapshots still active)", Toast.LENGTH_SHORT).show()
     }
 
     fun syncNowToLinkedBackup(context: Context) {
@@ -246,37 +264,94 @@ class HabitTrackerViewModel : ViewModel() {
                 val json = buildBackupJsonNow(context)
                 val linked = storage.getLinkedAutoBackupUri()
                 val result = if (!linked.isNullOrBlank()) storage.syncToLinkedBackupFile(json) else true
-                delay(300L)
+                delay(250L)
                 result
             }
             isSyncingCloud.value = false
             refreshBackupStatus(context)
             Toast.makeText(
                 context,
-                if (ok) "✓ Synced cleanly!" else "⚠️ Sync failed — tap Re-Link file",
+                if (ok) "✓ Full Backup (Data + Sounds + Photos) Synced!" else "⚠️ Sync failed — tap Re-Link file",
                 Toast.LENGTH_SHORT
             ).show()
         }
     }
 
-    fun restoreFromLinkedBackup(context: Context): Boolean {
-        val storage = StudioStorageManager(context.applicationContext)
-        val content = storage.readFromLinkedBackupFile() ?: return false
-        return safeRestoreWithSafetySnapshot(context, content, "Linked Auto-Backup")
+    fun exportFullBackupToUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            val ok = withContext(Dispatchers.IO) {
+                val storage = StudioStorageManager(context.applicationContext)
+                val json = buildBackupJsonNow(context)
+                storage.exportFullMediaBundleToUri(uri, json)
+            }
+            isSyncingCloud.value = false
+            refreshBackupStatus(context)
+            Toast.makeText(
+                context,
+                if (ok) "✓ Exported full .zip backup (with sounds & photos)!" else "Export failed",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun restoreFromLinkedBackup(context: Context) {
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            val bundle = withContext(Dispatchers.IO) {
+                StudioStorageManager(context.applicationContext).restoreFromLinkedBackupFile()
+            }
+            isSyncingCloud.value = false
+            if (bundle != null) {
+                applyRestoredBundle(context, bundle, "Linked Auto-Backup")
+            } else {
+                Toast.makeText(context, "Could not read linked backup file", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun restoreFromExternalUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            val bundle = withContext(Dispatchers.IO) {
+                StudioStorageManager(context.applicationContext).restoreBundleFromUri(uri)
+            }
+            isSyncingCloud.value = false
+            if (bundle != null) {
+                applyRestoredBundle(context, bundle, "Backup Archive")
+            } else {
+                Toast.makeText(context, "Invalid or unreadable backup file", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun createLocalSnapshotNow(context: Context) {
-        val storage = StudioStorageManager(context.applicationContext)
-        val json = buildBackupJsonNow(context)
-        storage.saveLocalSnapshot(json, forceManual = true, isPreRestoreSafety = false)
-        refreshBackupStatus(context)
-        Toast.makeText(context, "📌 Instant restore snapshot saved!", Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            withContext(Dispatchers.IO) {
+                val storage = StudioStorageManager(context.applicationContext)
+                val json = buildBackupJsonNow(context)
+                storage.saveLocalSnapshot(json, forceManual = true, isPreRestoreSafety = false)
+            }
+            isSyncingCloud.value = false
+            refreshBackupStatus(context)
+            Toast.makeText(context, "📌 Full Media Snapshot (.zip) saved!", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    fun restoreFromLocalSnapshot(context: Context, fileName: String): Boolean {
-        val storage = StudioStorageManager(context.applicationContext)
-        val content = storage.readLocalSnapshot(fileName) ?: return false
-        return safeRestoreWithSafetySnapshot(context, content, "Snapshot")
+    fun restoreFromLocalSnapshot(context: Context, fileName: String) {
+        viewModelScope.launch {
+            isSyncingCloud.value = true
+            val bundle = withContext(Dispatchers.IO) {
+                StudioStorageManager(context.applicationContext).restoreLocalSnapshot(fileName)
+            }
+            isSyncingCloud.value = false
+            if (bundle != null) {
+                applyRestoredBundle(context, bundle, "Snapshot")
+            } else {
+                Toast.makeText(context, "Snapshot could not be restored", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun deleteLocalSnapshot(context: Context, fileName: String) {
@@ -284,21 +359,41 @@ class HabitTrackerViewModel : ViewModel() {
         refreshBackupStatus(context)
     }
 
-    fun safeRestoreWithSafetySnapshot(context: Context, jsonContent: String, sourceLabel: String): Boolean {
-        val storage = StudioStorageManager(context.applicationContext)
+    private fun applyRestoredBundle(
+        context: Context,
+        bundle: RestoredBundleResult,
+        sourceLabel: String
+    ) {
+        val appCtx = context.applicationContext
+        val storage = StudioStorageManager(appCtx)
+
+        // Save automatic pre-restore safety snapshot before overwriting
         storage.getSavedJson()?.let { current ->
             storage.saveLocalSnapshot(current, forceManual = false, isPreRestoreSafety = true)
         }
-        val ok = restoreFromJsonString(jsonContent)
+
+        // Reload restored prefs (studio environment, audio prefs, default tone, snooze minutes, widget style)
+        readingTheme.value = storage.getReadingTheme()
+        readingFontScale.floatValue = storage.getReadingFontScale()
+        brainWidgetColorPref.value = storage.getBrainWidgetColorPref()
+        widgetSurfaceStyle.value = storage.getWidgetSurfaceStyle()
+        studioEnvironment.value = storage.getStudioEnvironment()
+        audioPrefs.value = storage.getAudioPrefs()
+
+        val ok = restoreFromJsonString(bundle.jsonContent, appCtx)
         if (ok) {
-            persistStateAsync(context)
-            ReminderScheduler.rescheduleAllSavedAlarms(context)
-            refreshBackupStatus(context)
-            Toast.makeText(context, "✓ Restored smoothly from $sourceLabel!", Toast.LENGTH_LONG).show()
+            persistStateAsync(appCtx)
+            ReminderScheduler.rescheduleAllSavedAlarms(appCtx)
+            refreshBackupStatus(appCtx)
+            val mediaInfo = if (bundle.restoredSoundsCount > 0 || bundle.restoredPhotosCount > 0) {
+                " (+${bundle.restoredSoundsCount} sounds, ${bundle.restoredPhotosCount} photos)"
+            } else {
+                ""
+            }
+            Toast.makeText(context, "✓ Restored smoothly from $sourceLabel$mediaInfo!", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(context, "Invalid backup format", Toast.LENGTH_SHORT).show()
         }
-        return ok
     }
 
     // ========================================================================
@@ -450,7 +545,7 @@ class HabitTrackerViewModel : ViewModel() {
         updatedMiniDates.add(key)
         val updated = habit.copy(miniWinDates = updatedMiniDates)
         habits[index] = updated
-        ReminderScheduler.cancelFollowUpNudge(context, habit.id)
+        ReminderScheduler.cancelSnoozeAndNudge(context, habit.id)
         checkTopThreeCompletionBonus(context)
         refreshCachedMetrics()
 
@@ -1191,7 +1286,7 @@ class HabitTrackerViewModel : ViewModel() {
 
         val savedJson = storage.getSavedJson()
         if (!savedJson.isNullOrBlank()) {
-            restoreFromJsonString(savedJson)
+            restoreFromJsonString(savedJson, appContext)
             isInitialized = true
             checkAndAutoRenewDailyTasks(appContext, forceRenewForTesting = false)
             if (goals.isEmpty()) seedStarterGoals()
@@ -1239,7 +1334,7 @@ class HabitTrackerViewModel : ViewModel() {
 
         persistJob?.cancel()
         persistJob = viewModelScope.launch {
-            delay(250L)
+            delay(300L)
             val (savedTime, syncStatus, healthSummary) = withContext(Dispatchers.IO) {
                 val storage = StudioStorageManager(appContext)
                 storage.saveFullState(
@@ -1276,6 +1371,8 @@ class HabitTrackerViewModel : ViewModel() {
             lastCloudBackup.value = savedTime
             autoSyncStatusText.value = syncStatus
             storageHealthText.value = healthSummary
+            val (sCount, pCount) = LocalMediaVault.getMediaCounts(appContext)
+            mediaVaultSummary.value = "$sCount Sounds • $pCount Photos"
         }
     }
 
@@ -1311,7 +1408,10 @@ class HabitTrackerViewModel : ViewModel() {
         return json
     }
 
-    fun restoreFromJsonString(jsonStr: String): Boolean {
+    fun restoreFromJsonString(jsonStr: String, contextForRemap: Context? = null): Boolean {
+        fun remap(raw: String): String =
+            if (contextForRemap != null) LocalMediaVault.remapLocalMediaUri(contextForRemap, raw) else raw
+
         return try {
             val root = JSONObject(jsonStr)
             userXp.intValue = root.optInt("xp", 420)
@@ -1391,7 +1491,7 @@ class HabitTrackerViewModel : ViewModel() {
                         habitStackingCue = o.optString("habitStackingCue", ""),
                         miniVersion = o.optString("miniVersion", ""),
                         notes = o.optString("notes", ""),
-                        photoUri = o.optString("photoUri", ""),
+                        photoUri = remap(o.optString("photoUri", "")),
                         type = runCatching { HabitType.valueOf(o.optString("type")) }
                             .getOrDefault(HabitType.CHECKLIST),
                         colorHex = o.optLong("colorHex", 0xFF34D399),
@@ -1399,7 +1499,7 @@ class HabitTrackerViewModel : ViewModel() {
                         unit = o.optString("unit", "times"),
                         stepSize = o.optDouble("stepSize", 1.0).toFloat(),
                         reminderTime = o.optString("reminderTime", ""),
-                        customSoundUri = o.optString("customSoundUri", ""),
+                        customSoundUri = remap(o.optString("customSoundUri", "")),
                         logs = logsMap,
                         miniWinDates = miniDates
                     )
@@ -1427,7 +1527,7 @@ class HabitTrackerViewModel : ViewModel() {
                         date = o.optString("date", LocalDate.now().toString()),
                         timeBlock = o.optString("timeBlock", "Anytime"),
                         reminderTime = o.optString("reminderTime", ""),
-                        customSoundUri = o.optString("customSoundUri", ""),
+                        customSoundUri = remap(o.optString("customSoundUri", "")),
                         isCompleted = o.optBoolean("isCompleted", false),
                         isRecurring = o.optBoolean("isRecurring", false),
                         lastCompletedDate = o.optString("lastCompletedDate", ""),
@@ -1464,7 +1564,7 @@ class HabitTrackerViewModel : ViewModel() {
                         emoji = o.optString("emoji", "🎯"),
                         category = o.optString("category", "Career"),
                         description = o.optString("description", ""),
-                        photoUri = o.optString("photoUri", ""),
+                        photoUri = remap(o.optString("photoUri", "")),
                         deadlineIso = o.optString("deadlineIso", LocalDate.now().plusDays(30).toString()),
                         targetValue = o.optDouble("targetValue", 100.0).toFloat(),
                         currentValue = o.optDouble("currentValue", 0.0).toFloat(),
@@ -1486,7 +1586,7 @@ class HabitTrackerViewModel : ViewModel() {
                 }
                 val photos = mutableListOf<String>()
                 o.optJSONArray("photoUris")?.let { a ->
-                    for (k in 0 until a.length()) photos.add(a.optString(k))
+                    for (k in 0 until a.length()) photos.add(remap(a.optString(k)))
                 }
                 val tags = mutableListOf<String>()
                 o.optJSONArray("tags")?.let { a ->
@@ -1699,13 +1799,13 @@ class HabitTrackerViewModel : ViewModel() {
         habits[index] = updated
 
         if (!wasDoneBefore && updated.isFullCompletedOn(date)) {
-            ReminderScheduler.cancelFollowUpNudge(context, habit.id)
+            ReminderScheduler.cancelSnoozeAndNudge(context, habit.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
                 context = context,
                 title = "${updated.emoji} ${updated.title} Complete",
-                subtitle = "🔥 ${updated.currentStreak()}-day streak • Brain Mood boosted!",
+                subtitle = "🔥 ${updated.currentStreak()}-day streak • Cortex Vitality boosted!",
                 xpEarned = 35,
                 customSoundUri = updated.customSoundUri
             )
@@ -1736,7 +1836,7 @@ class HabitTrackerViewModel : ViewModel() {
         habits[index] = updated
 
         if (!wasDone && updated.isFullCompletedOn(date)) {
-            ReminderScheduler.cancelFollowUpNudge(context, habit.id)
+            ReminderScheduler.cancelSnoozeAndNudge(context, habit.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
@@ -1889,7 +1989,7 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (nowDone) {
-            ReminderScheduler.cancelFollowUpNudge(context, task.id)
+            ReminderScheduler.cancelSnoozeAndNudge(context, task.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             val renewNote = if (task.isRecurring) " • 🔄 Auto-renews tomorrow" else ""
@@ -1925,7 +2025,7 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (!wasDone && allDone) {
-            ReminderScheduler.cancelFollowUpNudge(context, task.id)
+            ReminderScheduler.cancelSnoozeAndNudge(context, task.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
