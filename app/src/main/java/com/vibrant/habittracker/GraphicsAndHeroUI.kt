@@ -5,10 +5,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -56,13 +61,14 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -113,8 +121,113 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ============================================================================
-// 1. VISION GLASS SURFACES, SPRING PHYSICS, STAGGERED MOTION & MICRO-SPARKS
+// 1. LIVING STUDIO ENVIRONMENTS, LIQUID GLASS CARDS & SPRING MOTION
 // ============================================================================
+@Composable
+fun LivingEnvironmentBackground(
+    environment: StudioEnvironment,
+    modifier: Modifier = Modifier
+) {
+    val hour = remember { LocalTime.now().hour }
+    val (topCol, midCol, botCol, orb1Col, orb2Col) = remember(environment, hour) {
+        if (environment == StudioEnvironment.AUTO_LIVING_SKY) {
+            when (hour) {
+                in 5..10 -> EnvPalette(
+                    Color(0xFF0A1E32), Color(0xFF060D1A), Color(0xFF020408),
+                    Color(0xFF38BDF8), Color(0xFFFBBF24)
+                )
+                in 11..16 -> EnvPalette(
+                    Color(0xFF0B1830), Color(0xFF050A17), Color(0xFF020408),
+                    Color(0xFF38BDF8), Color(0xFF34D399)
+                )
+                in 17..20 -> EnvPalette(
+                    Color(0xFF1D102B), Color(0xFF0B0716), Color(0xFF030208),
+                    Color(0xFFA855F7), Color(0xFFF97316)
+                )
+                else -> EnvPalette(
+                    Color(0xFF090D1A), Color(0xFF04060D), Color(0xFF010205),
+                    Color(0xFF6366F1), Color(0xFF38BDF8)
+                )
+            }
+        } else {
+            EnvPalette(
+                Color(environment.topHex),
+                Color(environment.midHex),
+                Color(environment.bottomHex),
+                Color(environment.orbPrimaryHex),
+                Color(environment.orbSecondaryHex)
+            )
+        }
+    }
+
+    val animTop by animateColorAsState(topCol, tween(700), label = "envTop")
+    val animMid by animateColorAsState(midCol, tween(700), label = "envMid")
+    val animBot by animateColorAsState(botCol, tween(700), label = "envBot")
+    val animOrb1 by animateColorAsState(orb1Col, tween(700), label = "envOrb1")
+    val animOrb2 by animateColorAsState(orb2Col, tween(700), label = "envOrb2")
+
+    // Gentle low-power atmospheric drift (11s smooth cycle; minimal alpha in OLED Obsidian Pro)
+    val infinite = rememberInfiniteTransition(label = "livingEnvDrift")
+    val drift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(11000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "auroraDrift"
+    )
+
+    val orbIntensity = if (environment == StudioEnvironment.OBSIDIAN_PRO) 0.11f else 0.24f
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.verticalGradient(listOf(animTop, animMid, animBot))
+        )
+
+        val w = size.width
+        val h = size.height
+
+        val orb1Center = Offset(
+            x = w * (0.18f + 0.16f * drift),
+            y = h * (0.11f + 0.05f * drift)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(animOrb1.copy(alpha = orbIntensity), Color.Transparent),
+                center = orb1Center,
+                radius = (w * 0.68f).coerceAtLeast(1f)
+            ),
+            radius = w * 0.68f,
+            center = orb1Center,
+            blendMode = BlendMode.Screen
+        )
+
+        val orb2Center = Offset(
+            x = w * (0.86f - 0.14f * drift),
+            y = h * (0.42f - 0.06f * drift)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(animOrb2.copy(alpha = orbIntensity * 0.85f), Color.Transparent),
+                center = orb2Center,
+                radius = (w * 0.62f).coerceAtLeast(1f)
+            ),
+            radius = w * 0.62f,
+            center = orb2Center,
+            blendMode = BlendMode.Screen
+        )
+    }
+}
+
+private data class EnvPalette(
+    val top: Color,
+    val mid: Color,
+    val bot: Color,
+    val orb1: Color,
+    val orb2: Color
+)
+
 fun Modifier.studioBounceClick(onClick: () -> Unit): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -150,7 +263,7 @@ fun StudioGlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 24.dp,
     accentColor: Color = AppColors.BorderHighlight,
-    accentAlpha: Float = 0.45f,
+    accentAlpha: Float = 0.48f,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -161,11 +274,11 @@ fun StudioGlassCard(
         modifier = modifier
             .clip(shape)
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     colors = listOf(
-                        AppColors.BgCardElevated.copy(alpha = 0.94f),
-                        AppColors.BgCard.copy(alpha = 0.98f),
-                        AppColors.BgSurface.copy(alpha = 0.99f)
+                        AppColors.BgCardElevated.copy(alpha = 0.92f),
+                        AppColors.BgCard.copy(alpha = 0.95f),
+                        AppColors.BgSurface.copy(alpha = 0.98f)
                     )
                 )
             )
@@ -192,7 +305,7 @@ fun StaggeredEntrance(
 ) {
     val anim = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay((index.coerceAtMost(7) * 38L))
+        delay((index.coerceAtMost(7) * 36L))
         anim.animateTo(
             targetValue = 1f,
             animationSpec = spring(
@@ -204,9 +317,9 @@ fun StaggeredEntrance(
     Box(
         modifier = Modifier.graphicsLayer {
             alpha = anim.value.coerceIn(0f, 1f)
-            translationY = (1f - anim.value) * 26f
-            scaleX = 0.97f + (0.03f * anim.value)
-            scaleY = 0.97f + (0.03f * anim.value)
+            translationY = (1f - anim.value) * 24f
+            scaleX = 0.975f + (0.025f * anim.value)
+            scaleY = 0.975f + (0.025f * anim.value)
         }
     ) {
         content()
@@ -296,20 +409,229 @@ fun RollingCounterText(
 }
 
 @Composable
-fun rememberTimeOfDayAmbientColors(): List<Color> {
-    val hour = remember { LocalTime.now().hour }
-    return remember(hour) {
-        when (hour) {
-            in 5..11 -> listOf(Color(0xFF0A1728), AppColors.BgDeep, Color(0xFF020408))
-            in 12..16 -> listOf(Color(0xFF0B1428), AppColors.BgDeep, Color(0xFF020408))
-            in 17..20 -> listOf(Color(0xFF170F26), AppColors.BgDeep, Color(0xFF020408))
-            else -> listOf(Color(0xFF090C16), AppColors.BgDeep, Color(0xFF020306))
+fun rememberMidnightCountdownLabel(): String {
+    var minuteTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            minuteTick += 1
+        }
+    }
+    return remember(minuteTick) {
+        val now = LocalTime.now()
+        val minsLeft = ((23 - now.hour) * 60 + (60 - now.minute)).coerceAtLeast(1)
+        val hrs = minsLeft / 60
+        val mins = minsLeft % 60
+        if (hrs > 0) "${hrs}h ${mins}m left today" else "${mins}m left today!"
+    }
+}
+
+// ============================================================================
+// 2. DAILY WIN RIBBON (25% -> 50% -> 75% -> 100% CROWN + MIDNIGHT URGENCY)
+// ============================================================================
+@Composable
+fun DailyWinRibbonCard(
+    winFraction: Float,
+    completedCount: Int,
+    totalCount: Int,
+    onJumpToExecute: () -> Unit
+) {
+    val countdownText = rememberMidnightCountdownLabel()
+    val animatedFrac by animateFloatAsState(
+        targetValue = winFraction.coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "winRibbon"
+    )
+    val percent = (winFraction * 100f).toInt().coerceIn(0, 100)
+    val isCrownDay = percent >= 100 && totalCount > 0
+    val accent = when {
+        isCrownDay -> AppColors.SolarGold
+        percent >= 75 -> AppColors.MintGlow
+        percent >= 50 -> AppColors.CyberCyan
+        else -> AppColors.ElectricViolet
+    }
+
+    StudioGlassCard(
+        cornerRadius = 22.dp,
+        accentColor = accent,
+        accentAlpha = 0.65f,
+        onClick = onJumpToExecute,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (isCrownDay) "👑 CROWN DAY UNLOCKED" else "⚡ DAILY WIN MOMENTUM",
+                        color = accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "$percent%",
+                            color = accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "⏳ $countdownText",
+                    color = if (percent < 50) AppColors.SunsetCoral else AppColors.TextSecondary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.height(9.dp))
+
+            // Luminous Gradient Progress Track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(AppColors.BgSurface)
+                    .border(0.6.dp, AppColors.BorderSubtle, RoundedCornerShape(4.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedFrac)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(AppColors.CyberCyan, AppColors.MintGlow, AppColors.SolarGold)
+                            )
+                        )
+                )
+            }
+
+            Spacer(Modifier.height(9.dp))
+
+            // 4 Interactive Milestone Checkpoints
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val milestones = listOf(
+                    25 to "⚡ 25%",
+                    50 to "🔥 50%",
+                    75 to "💎 75%",
+                    100 to "👑 100%"
+                )
+                milestones.forEach { (threshold, label) ->
+                    val reached = percent >= threshold && totalCount > 0
+                    Surface(
+                        color = if (reached) accent.copy(alpha = 0.22f) else AppColors.BgSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            width = 0.8.dp,
+                            color = if (reached) accent else AppColors.BorderSubtle
+                        )
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (reached) Color.White else AppColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = if (reached) FontWeight.ExtraBold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!isCrownDay && totalCount > 0) {
+                Spacer(Modifier.height(8.dp))
+                val remaining = (totalCount - completedCount).coerceAtLeast(0)
+                Text(
+                    text = "$remaining left to claim your 👑 Crown Day • Tap to launch Autopilot →",
+                    color = AppColors.Platinum,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveAlarmRingingBanner(onSilence: () -> Unit) {
+    val infinite = rememberInfiniteTransition(label = "alarmBannerPulse")
+    val pulseAlpha by infinite.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600, easing = LinearEasing), RepeatMode.Reverse),
+        label = "pulseA"
+    )
+
+    StudioGlassCard(
+        cornerRadius = 16.dp,
+        accentColor = AppColors.CrimsonRose,
+        accentAlpha = pulseAlpha,
+        onClick = onSilence,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(AppColors.CrimsonRose.copy(alpha = 0.20f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.VolumeOff, contentDescription = null, tint = AppColors.SolarGold)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "🔊 Reminder Alarm Active",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Tap here, swipe notification, or press Volume/Power to silence",
+                        color = AppColors.Platinum,
+                        fontSize = 10.5.sp
+                    )
+                }
+            }
+            Surface(color = AppColors.SolarGold, shape = RoundedCornerShape(10.dp)) {
+                Text(
+                    text = "SILENCE",
+                    color = Color.Black,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }
 
 // ============================================================================
-// 2. 3D METALLIC ALPHA LOGO, TITANIUM TOP BAR & SPRING-GLIDING BOTTOM DOCK
+// 3. 3D METALLIC ALPHA LOGO, TITANIUM TOP BAR & SPRING-GLIDING BOTTOM DOCK
 // ============================================================================
 @Composable
 fun AlphaTitaniumLogo(
@@ -418,7 +740,7 @@ fun AlphaTitaniumLogo(
 fun AlphaTitaniumTopBar(
     vm: HabitTrackerViewModel,
     onOpenSentinelSheet: () -> Unit,
-    onOpenBrainStudio: () -> Unit,
+    onOpenEnvironmentStudio: () -> Unit,
     onOpenNotifShield: () -> Unit,
     onOpenTimer: () -> Unit,
     onOpenAnalytics: () -> Unit,
@@ -506,9 +828,9 @@ fun AlphaTitaniumTopBar(
 
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             HeaderActionButton(
-                icon = Icons.Default.Psychology,
-                tint = AppColors.CrimsonRose,
-                onClick = onOpenBrainStudio
+                icon = Icons.Default.Palette,
+                tint = Color(vm.studioEnvironment.value.orbPrimaryHex),
+                onClick = onOpenEnvironmentStudio
             )
 
             Box {
@@ -602,7 +924,7 @@ fun StudioTitaniumBottomDock(
     }
 
     Surface(
-        color = AppColors.BgSurface.copy(alpha = 0.97f),
+        color = AppColors.BgSurface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         border = BorderStroke(
             width = 0.9.dp,
@@ -645,7 +967,7 @@ fun StudioTitaniumBottomDock(
                     )
                     .border(
                         width = 0.9.dp,
-                        color = AppColors.MintGlow.copy(alpha = 0.45f),
+                        color = AppColors.MintGlow.copy(alpha = 0.48f),
                         shape = RoundedCornerShape(16.dp)
                     )
             )
@@ -794,7 +1116,7 @@ fun ActiveFocusTimerBanner(
 }
 
 // ============================================================================
-// 3. LIVE-ANIMATED STUDIO BRAIN MOOD CARD & BRAIN WIDGET STUDIO MODAL
+// 4. LIVE-ANIMATED STUDIO BRAIN MOOD CARD & BRAIN WIDGET STUDIO MODAL
 // ============================================================================
 @Composable
 fun BrainMoodDashboardCard(
@@ -1181,7 +1503,7 @@ fun BrainMoodWidgetStudioModal(
 }
 
 // ============================================================================
-// 4. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL
+// 5. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL
 // ============================================================================
 @Composable
 fun SentinelHeroCard(
@@ -1591,7 +1913,7 @@ fun EarnedStatProgressBar(label: String, statValue: Int, color: Color) {
 }
 
 // ============================================================================
-// 5. DAILY QUESTS, GPU 16-WEEK HEATMAP, SHARED BUTTONS & CELEBRATION OVERLAY
+// 6. DAILY QUESTS, GPU 16-WEEK HEATMAP, SHARED BUTTONS & CELEBRATION OVERLAY
 // ============================================================================
 @Composable
 fun DailyBonusQuestsRow(
