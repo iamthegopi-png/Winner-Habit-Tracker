@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -91,8 +92,14 @@ class MainActivity : ComponentActivity() {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
             val prefs = StudioStorageManager(this).getAudioPrefs()
             if (prefs.silenceOnHardwareKeys && AlarmSoundForegroundService.isAlarmRinging) {
-                AlarmSoundForegroundService.stopActiveAlarm(this)
+                AlarmSoundForegroundService.silenceFromHardwareKey(this)
                 CelebrationSoundEngine.stopActiveCustomSound()
+                val msg = if (prefs.autoSnoozeOnHardwareKey) {
+                    "🔇 Silenced & auto-snoozed for ${prefs.hardwareSnoozeMinutes}m"
+                } else {
+                    "🔇 Alarm silenced"
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 return true
             }
         }
@@ -238,6 +245,8 @@ fun AlphaMasterpieceStudioApp(
                     exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
                 ) {
                     ActiveAlarmRingingBanner(
+                        snoozeMinutes = vm.audioPrefs.value.hardwareSnoozeMinutes,
+                        autoSnoozeEnabled = vm.audioPrefs.value.autoSnoozeOnHardwareKey,
                         onSilence = {
                             vm.silenceActiveAlarm(context)
                             alarmRingingNow = false
