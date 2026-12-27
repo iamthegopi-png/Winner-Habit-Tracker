@@ -226,12 +226,10 @@ object BrainCharacterRenderer {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val radius = heightPx / 2f
 
-        // Recessed dark glass track
         p.style = Paint.Style.FILL
         p.color = 0x45000000
         canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radius, radius, p)
 
-        // Subtle track top hairline
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.6f
         p.color = 0x33FFFFFF
@@ -250,7 +248,6 @@ object BrainCharacterRenderer {
             canvas.drawRoundRect(RectF(0f, 0f, fillW, heightPx.toFloat()), radius, radius, p)
             p.shader = null
 
-            // Specular highlight along top of filled bar
             p.color = 0x66FFFFFF
             canvas.drawRoundRect(
                 RectF(radius * 0.4f, 2.5f, fillW - radius * 0.4f, heightPx * 0.42f),
@@ -259,7 +256,6 @@ object BrainCharacterRenderer {
                 p
             )
 
-            // Glowing tip flare
             val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AColor.WHITE
                 alpha = 220
@@ -1120,7 +1116,7 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
 }
 
 // ============================================================================
-// 5. PRO HOME SCREEN WIDGET 2: FUTURISTIC ALPHA HABITS HUD (5 Rows + Mini-Win + Full Stop/Complete)
+// 5. PRO HOME SCREEN WIDGET 2: FUTURISTIC ALPHA HABITS HUD
 // ============================================================================
 class HabitWidgetProvider : AppWidgetProvider() {
 
@@ -1189,7 +1185,6 @@ class HabitWidgetProvider : AppWidgetProvider() {
 
                 val storage = StudioStorageManager(context)
                 val today = LocalDate.now()
-                // Smart Sort: Incomplete habits first so your next actions are always visible at top!
                 val habits = storage.loadHabitsOnly()
                     .sortedWith(compareBy<Habit> { it.isFullCompletedOn(today) }.thenBy { it.isCompletedOn(today) })
                 val surfaceStyle = storage.getWidgetSurfaceStyle()
@@ -1260,7 +1255,6 @@ class HabitWidgetProvider : AppWidgetProvider() {
                             }
                             views.setTextViewText(row.metaId, statusMeta)
 
-                            // Mini-Win Button
                             views.setInt(
                                 row.miniBtnId,
                                 "setBackgroundResource",
@@ -1271,7 +1265,6 @@ class HabitWidgetProvider : AppWidgetProvider() {
                                 if (isMiniDone) AColor.BLACK else AColor.parseColor("#FBBF24")
                             )
 
-                            // Complete / Stop Full Button
                             views.setTextViewText(row.doneBtnId, "✓")
                             views.setInt(
                                 row.doneBtnId,
@@ -1322,7 +1315,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
 }
 
 // ============================================================================
-// 6. PRO HOME SCREEN WIDGET 3: FUTURISTIC ALPHA MISSIONS HUD (5 Rows + Quick Add + Silence)
+// 6. PRO HOME SCREEN WIDGET 3: FUTURISTIC ALPHA MISSIONS HUD
 // ============================================================================
 class TaskWidgetProvider : AppWidgetProvider() {
 
