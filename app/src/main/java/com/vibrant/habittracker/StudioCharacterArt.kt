@@ -1,16 +1,22 @@
 package com.vibrant.habittracker
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -33,20 +39,22 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ============================================================================
-// 1. LIVE STUDIO-ANIMATED 3D BRAIN CHARACTER (Blinking, Breathing & Mood FX)
+// 1. MASTERPIECE STUDIO-GRADE 3D NEURAL BRAIN (Synapses, Touch Shockwave & Bokeh)
 // ============================================================================
 @Composable
 fun StudioBrainAnimatedCanvas(
     mood: BrainMoodState,
     modifier: Modifier = Modifier,
-    animateMotion: Boolean = true
+    animateMotion: Boolean = true,
+    tapPulseSignal: Int = 0
 ) {
     val breathPhase: Float
     val blinkScaleY: Float
     val fxCycle: Float
+    val orbitAngle: Float
 
     if (animateMotion) {
-        val infinite = rememberInfiniteTransition(label = "studioBrainAnim")
+        val infinite = rememberInfiniteTransition(label = "studioBrainMasterpiece")
         val breath by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -64,12 +72,12 @@ fun StudioBrainAnimatedCanvas(
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = keyframes {
-                    durationMillis = 3800
+                    durationMillis = 3900
                     1f at 0
-                    1f at 3320
-                    0.08f at 3460
-                    1f at 3620
-                    1f at 3800
+                    1f at 3420
+                    0.07f at 3560
+                    1f at 3720
+                    1f at 3900
                 }
             ),
             label = "brainBlink"
@@ -78,53 +86,90 @@ fun StudioBrainAnimatedCanvas(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2600, easing = LinearEasing),
+                animation = tween(2500, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "brainFx"
         )
+        val orbit by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "brainOrbit"
+        )
         breathPhase = breath
         blinkScaleY = blink
         fxCycle = fx
+        orbitAngle = orbit
     } else {
         breathPhase = 0.5f
         blinkScaleY = 1f
         fxCycle = 0.35f
+        orbitAngle = 25f
     }
 
-    val squashX = 1f + (breathPhase - 0.5f) * 0.042f
-    val stretchY = 1f - (breathPhase - 0.5f) * 0.042f
+    val boopScale = remember { Animatable(1f) }
+    val shockwaveProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(tapPulseSignal) {
+        if (tapPulseSignal > 0) {
+            boopScale.snapTo(1.14f)
+            boopScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+        }
+    }
+    LaunchedEffect(tapPulseSignal) {
+        if (tapPulseSignal > 0) {
+            shockwaveProgress.snapTo(0f)
+            shockwaveProgress.animateTo(1f, tween(680, easing = LinearOutSlowInEasing))
+        }
+    }
+
+    val squashX = (1f + (breathPhase - 0.5f) * 0.044f) * boopScale.value
+    val stretchY = (1f - (breathPhase - 0.5f) * 0.044f) * (2f - boopScale.value)
     val floatY = if (mood == BrainMoodState.ROTTEN_SAD) {
-        (breathPhase - 0.5f) * 4f
+        (breathPhase - 0.5f) * 3.5f
     } else {
-        -(breathPhase - 0.5f) * 9f
+        -(breathPhase - 0.5f) * 9.5f
     }
     val tiltZ = when (mood) {
         BrainMoodState.RADIANT_HAPPY -> (breathPhase - 0.5f) * 4.5f
         BrainMoodState.ROTTEN_SAD -> -2.5f + (breathPhase - 0.5f) * 2.2f
-        else -> 0f
+        else -> (breathPhase - 0.5f) * 1.5f
     }
 
-    val (specTop, hi, mid, shadow, deep, outline, neckLight, neckMid, glowColor) = when (mood) {
+    val pal = when (mood) {
         BrainMoodState.RADIANT_HAPPY -> BrainComposePalette(
-            Color(0xFFFFE5F0), Color(0xFFFFAFCB), Color(0xFFFF6D9E), Color(0xFFC53266),
-            Color(0xFF6A1436), Color(0xFF390A1E), Color(0xFFFFD8E6), Color(0xFFE07EA1),
-            Color(0xFFFDE047)
+            specTop = Color(0xFFFFE6F2), hi = Color(0xFFFFAFCB), mid = Color(0xFFFF6D9E),
+            shadow = Color(0xFFC53266), deep = Color(0xFF6A1436), outline = Color(0xFF390A1E),
+            neckLight = Color(0xFFFFD8E6), neckMid = Color(0xFFE07EA1),
+            glowColor = Color(0xFFFDE047), synapseColor = Color(0xFF34D399)
         )
         BrainMoodState.FOCUSED_GOOD -> BrainComposePalette(
-            Color(0xFFFCE7F3), Color(0xFFF9A8D4), Color(0xFFEC4899), Color(0xFF9D174D),
-            Color(0xFF500724), Color(0xFF360B22), Color(0xFFF5C7DB), Color(0xFFB85C85),
-            Color(0xFF38BDF8)
+            specTop = Color(0xFFFCE7F3), hi = Color(0xFFF9A8D4), mid = Color(0xFFEC4899),
+            shadow = Color(0xFF9D174D), deep = Color(0xFF500724), outline = Color(0xFF360B22),
+            neckLight = Color(0xFFF5C7DB), neckMid = Color(0xFFB85C85),
+            glowColor = Color(0xFF38BDF8), synapseColor = Color(0xFF7DD3FC)
         )
         BrainMoodState.TIRED_SLIPPING -> BrainComposePalette(
-            Color(0xFFEFE6EA), Color(0xFFD5C1C9), Color(0xFFA68B96), Color(0xFF6B535D),
-            Color(0xFF3A2930), Color(0xFF261A1F), Color(0xFFD8C8CE), Color(0xFF8B737D),
-            Color(0xFFF59E0B)
+            specTop = Color(0xFFEFE6EA), hi = Color(0xFFD5C1C9), mid = Color(0xFFA68B96),
+            shadow = Color(0xFF6B535D), deep = Color(0xFF3A2930), outline = Color(0xFF261A1F),
+            neckLight = Color(0xFFD8C8CE), neckMid = Color(0xFF8B737D),
+            glowColor = Color(0xFFF59E0B), synapseColor = Color(0xFFFCD34D)
         )
         BrainMoodState.ROTTEN_SAD -> BrainComposePalette(
-            Color(0xFFE5DFD4), Color(0xFFC5BDB0), Color(0xFF968D7E), Color(0xFF5B5248),
-            Color(0xFF312B25), Color(0xFF1E1916), Color(0xFFCFC7BA), Color(0xFF756C61),
-            Color(0xFFF43F5E)
+            specTop = Color(0xFFE5DFD4), hi = Color(0xFFC5BDB0), mid = Color(0xFF968D7E),
+            shadow = Color(0xFF5B5248), deep = Color(0xFF312B25), outline = Color(0xFF1E1916),
+            neckLight = Color(0xFFCFC7BA), neckMid = Color(0xFF756C61),
+            glowColor = Color(0xFFF43F5E), synapseColor = Color(0xFFFB7185)
         )
     }
 
@@ -141,12 +186,13 @@ fun StudioBrainAnimatedCanvas(
         val cx = w * 0.50f
         val cy = h * 0.49f
 
-        val haloRadius = (w * (0.45f + breathPhase * 0.05f)).coerceAtLeast(1f)
+        // 1. Volumetric Neural Chamber Halo + Twin Tilted Orbital Rings
+        val haloRadius = (w * (0.46f + breathPhase * 0.05f)).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    glowColor.copy(alpha = if (mood == BrainMoodState.RADIANT_HAPPY) 0.44f else 0.25f),
-                    mid.copy(alpha = 0.14f),
+                    pal.glowColor.copy(alpha = if (mood == BrainMoodState.RADIANT_HAPPY) 0.48f else 0.28f),
+                    pal.synapseColor.copy(alpha = 0.16f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy * 0.96f),
@@ -157,53 +203,94 @@ fun StudioBrainAnimatedCanvas(
             blendMode = BlendMode.Screen
         )
 
+        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
+            rotate(degrees = orbitAngle, pivot = Offset(cx, cy)) {
+                drawOval(
+                    brush = Brush.sweepGradient(
+                        listOf(pal.synapseColor.copy(alpha = 0.65f), Color.Transparent, pal.glowColor.copy(alpha = 0.55f), Color.Transparent)
+                    ),
+                    topLeft = Offset(cx - w * 0.46f, cy - h * 0.20f),
+                    size = Size(w * 0.92f, h * 0.40f),
+                    style = Stroke(width = (w * 0.011f).coerceAtLeast(1f)),
+                    blendMode = BlendMode.Screen
+                )
+            }
+            for (k in 0..3) {
+                val a = (orbitAngle * PI / 180.0) + k * (PI / 2.0)
+                val px = cx + (cos(a) * w * 0.43f).toFloat()
+                val py = cy + (sin(a) * h * 0.34f).toFloat()
+                val pCol = if (k % 2 == 0) pal.glowColor else pal.synapseColor
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(Color.White, pCol, Color.Transparent), Offset(px, py), (w * 0.036f).coerceAtLeast(1f)),
+                    radius = w * 0.036f,
+                    center = Offset(px, py),
+                    blendMode = BlendMode.Screen
+                )
+            }
+        }
+
+        val sw = shockwaveProgress.value
+        if (sw < 0.98f) {
+            val fade = (1f - sw).coerceIn(0f, 1f)
+            drawCircle(
+                color = pal.synapseColor.copy(alpha = fade * 0.8f),
+                radius = w * (0.24f + 0.30f * sw),
+                center = Offset(cx, cy),
+                style = Stroke(width = (w * 0.024f * fade).coerceAtLeast(1f)),
+                blendMode = BlendMode.Screen
+            )
+        }
+
+        // 2. Sculpted Stem / Collar with Cast Shadow
         val neckPath = Path().apply {
-            moveTo(cx - w * 0.135f, cy + h * 0.23f)
-            cubicTo(cx - w * 0.13f, cy + h * 0.36f, cx - w * 0.19f, cy + h * 0.43f, cx - w * 0.25f, h * 0.99f)
+            moveTo(cx - w * 0.132f, cy + h * 0.23f)
+            cubicTo(cx - w * 0.128f, cy + h * 0.36f, cx - w * 0.19f, cy + h * 0.43f, cx - w * 0.25f, h * 0.99f)
             lineTo(cx + w * 0.25f, h * 0.99f)
-            cubicTo(cx + w * 0.19f, cy + h * 0.43f, cx + w * 0.13f, cy + h * 0.36f, cx + w * 0.135f, cy + h * 0.23f)
+            cubicTo(cx + w * 0.19f, cy + h * 0.43f, cx + w * 0.128f, cy + h * 0.36f, cx + w * 0.132f, cy + h * 0.23f)
             close()
         }
         drawPath(
             path = neckPath,
-            brush = Brush.verticalGradient(listOf(deep, neckMid, neckLight), cy + h * 0.24f, h)
+            brush = Brush.verticalGradient(listOf(pal.deep, pal.neckMid, pal.neckLight), cy + h * 0.24f, h)
         )
         drawPath(
             path = neckPath,
-            color = outline,
-            style = Stroke(width = (w * 0.017f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
+            color = pal.outline,
+            style = Stroke(width = (w * 0.016f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
         )
 
+        // 3. Sculpted Dual-Hemisphere Silhouette
         val brainPath = Path().apply {
             moveTo(cx, cy - h * 0.26f)
-            cubicTo(cx + w * 0.07f, cy - h * 0.38f, cx + w * 0.28f, cy - h * 0.37f, cx + w * 0.34f, cy - h * 0.20f)
-            cubicTo(cx + w * 0.46f, cy - h * 0.14f, cx + w * 0.47f, cy + h * 0.08f, cx + w * 0.36f, cy + h * 0.16f)
-            cubicTo(cx + w * 0.35f, cy + h * 0.28f, cx + w * 0.22f, cy + h * 0.33f, cx + w * 0.11f, cy + h * 0.29f)
-            cubicTo(cx + w * 0.04f, cy + h * 0.33f, cx - w * 0.04f, cy + h * 0.33f, cx - w * 0.11f, cy + h * 0.29f)
-            cubicTo(cx - w * 0.22f, cy + h * 0.33f, cx - w * 0.35f, cy + h * 0.28f, cx - w * 0.36f, cy + h * 0.16f)
-            cubicTo(cx - w * 0.47f, cy + h * 0.08f, cx - w * 0.46f, cy - h * 0.14f, cx - w * 0.34f, cy - h * 0.20f)
-            cubicTo(cx - w * 0.28f, cy - h * 0.37f, cx - w * 0.07f, cy - h * 0.38f, cx, cy - h * 0.26f)
+            cubicTo(cx + w * 0.07f, cy - h * 0.385f, cx + w * 0.285f, cy - h * 0.375f, cx + w * 0.345f, cy - h * 0.20f)
+            cubicTo(cx + w * 0.465f, cy - h * 0.14f, cx + w * 0.475f, cy + h * 0.08f, cx + w * 0.365f, cy + h * 0.165f)
+            cubicTo(cx + w * 0.355f, cy + h * 0.285f, cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.11f, cy + h * 0.295f)
+            cubicTo(cx + w * 0.04f, cy + h * 0.335f, cx - w * 0.04f, cy + h * 0.335f, cx - w * 0.11f, cy + h * 0.295f)
+            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.355f, cy + h * 0.285f, cx - w * 0.365f, cy + h * 0.165f)
+            cubicTo(cx - w * 0.475f, cy + h * 0.08f, cx - w * 0.465f, cy - h * 0.14f, cx - w * 0.345f, cy - h * 0.20f)
+            cubicTo(cx - w * 0.285f, cy - h * 0.375f, cx - w * 0.07f, cy - h * 0.385f, cx, cy - h * 0.26f)
             close()
         }
 
         drawPath(
             path = brainPath,
             brush = Brush.radialGradient(
-                colors = listOf(specTop, hi, mid, shadow, deep),
-                center = Offset(cx - w * 0.12f, cy - h * 0.18f),
-                radius = (w * 0.62f).coerceAtLeast(1f)
+                colors = listOf(pal.specTop, pal.hi, pal.mid, pal.shadow, pal.deep),
+                center = Offset(cx - w * 0.13f, cy - h * 0.19f),
+                radius = (w * 0.64f).coerceAtLeast(1f)
             )
         )
 
+        // 4. Clipped Cortical Gyri, Subsurface Bounce, Traveling Electric Synapses & Specular Rim
         clipPath(brainPath) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.24f), Color.Transparent),
-                    center = Offset(cx, cy + h * 0.26f),
-                    radius = (w * 0.36f).coerceAtLeast(1f)
+                    colors = listOf(pal.glowColor.copy(alpha = 0.28f), Color.Transparent),
+                    center = Offset(cx, cy + h * 0.27f),
+                    radius = (w * 0.38f).coerceAtLeast(1f)
                 ),
-                radius = w * 0.36f,
-                center = Offset(cx, cy + h * 0.26f)
+                radius = w * 0.38f,
+                center = Offset(cx, cy + h * 0.27f)
             )
 
             val folds = listOf(
@@ -240,32 +327,49 @@ fun StudioBrainAnimatedCanvas(
             for (fold in folds) {
                 drawPath(
                     path = fold,
-                    color = deep.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.62f else 0.42f),
+                    color = pal.deep.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.65f else 0.45f),
                     style = Stroke(width = w * 0.038f, cap = StrokeCap.Round)
                 )
                 drawPath(
                     path = fold,
-                    color = specTop.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.28f else 0.52f),
+                    color = pal.specTop.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.28f else 0.56f),
                     style = Stroke(width = w * 0.018f, cap = StrokeCap.Round)
                 )
                 drawPath(
                     path = fold,
-                    color = outline.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.72f else 0.50f),
-                    style = Stroke(width = w * 0.012f, cap = StrokeCap.Round)
+                    color = pal.outline.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.72f else 0.50f),
+                    style = Stroke(width = w * 0.011f, cap = StrokeCap.Round)
                 )
             }
 
             if (mood == BrainMoodState.FOCUSED_GOOD || mood == BrainMoodState.RADIANT_HAPPY) {
-                val sparkX = cx - w * 0.26f + w * 0.52f * fxCycle
-                val sparkY = cy - h * 0.21f + sin(fxCycle * PI * 2.0).toFloat() * h * 0.04f
+                val leftSynapse = Path().apply {
+                    moveTo(cx - w * 0.31f, cy - h * 0.18f)
+                    quadraticTo(cx - w * 0.18f, cy - h * 0.28f, cx - w * 0.06f, cy - h * 0.17f)
+                }
+                val rightSynapse = Path().apply {
+                    moveTo(cx + w * 0.31f, cy - h * 0.18f)
+                    quadraticTo(cx + w * 0.18f, cy - h * 0.28f, cx + w * 0.06f, cy - h * 0.17f)
+                }
+                val synAlpha = 0.35f + 0.35f * sin(fxCycle * PI * 2.0).toFloat()
+                drawPath(leftSynapse, pal.synapseColor.copy(alpha = synAlpha), style = Stroke(w * 0.012f, cap = StrokeCap.Round), blendMode = BlendMode.Screen)
+                drawPath(rightSynapse, pal.synapseColor.copy(alpha = synAlpha), style = Stroke(w * 0.012f, cap = StrokeCap.Round), blendMode = BlendMode.Screen)
+
+                val sparkX1 = cx - w * 0.30f + w * 0.24f * fxCycle
+                val sparkY1 = cy - h * 0.18f - sin(fxCycle * PI).toFloat() * h * 0.08f
+                val sparkX2 = cx + w * 0.30f - w * 0.24f * ((fxCycle + 0.5f) % 1f)
+                val sparkY2 = cy - h * 0.18f - sin(((fxCycle + 0.5f) % 1f) * PI).toFloat() * h * 0.08f
+
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White, glowColor, Color.Transparent),
-                        center = Offset(sparkX, sparkY),
-                        radius = (w * 0.085f).coerceAtLeast(1f)
-                    ),
-                    radius = w * 0.085f,
-                    center = Offset(sparkX, sparkY),
+                    brush = Brush.radialGradient(listOf(Color.White, pal.synapseColor, Color.Transparent), Offset(sparkX1, sparkY1), (w * 0.075f).coerceAtLeast(1f)),
+                    radius = w * 0.075f,
+                    center = Offset(sparkX1, sparkY1),
+                    blendMode = BlendMode.Screen
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(Color.White, pal.glowColor, Color.Transparent), Offset(sparkX2, sparkY2), (w * 0.070f).coerceAtLeast(1f)),
+                    radius = w * 0.070f,
+                    center = Offset(sparkX2, sparkY2),
                     blendMode = BlendMode.Screen
                 )
             }
@@ -284,7 +388,7 @@ fun StudioBrainAnimatedCanvas(
             }
 
             drawArc(
-                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.18f else 0.44f),
+                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.18f else 0.50f),
                 startAngle = 192f,
                 sweepAngle = 104f,
                 useCenter = false,
@@ -293,7 +397,7 @@ fun StudioBrainAnimatedCanvas(
                 style = Stroke(width = w * 0.020f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.14f else 0.36f),
+                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.14f else 0.40f),
                 startAngle = 245f,
                 sweepAngle = 98f,
                 useCenter = false,
@@ -305,10 +409,11 @@ fun StudioBrainAnimatedCanvas(
 
         drawPath(
             path = brainPath,
-            color = outline,
-            style = Stroke(width = (w * 0.018f).coerceAtLeast(1.3f), join = StrokeJoin.Round)
+            color = pal.outline,
+            style = Stroke(width = (w * 0.016f).coerceAtLeast(1.3f), join = StrokeJoin.Round)
         )
 
+        // 5. Studio Expressive Face (Gemstone Irises + Natural Blinking + Mood FX)
         val leftX = cx - w * 0.145f
         val rightX = cx + w * 0.145f
         val eyeY = cy + h * 0.018f
@@ -327,8 +432,8 @@ fun StudioBrainAnimatedCanvas(
                 )
 
                 scale(scaleX = 1f, scaleY = blinkScaleY, pivot = Offset(cx, eyeY)) {
-                    drawComposeGlossyEye(leftX, eyeY, w * 0.075f, outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
-                    drawComposeGlossyEye(rightX, eyeY, w * 0.075f, outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
+                    drawComposeGlossyEye(leftX, eyeY, w * 0.077f, pal.outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
+                    drawComposeGlossyEye(rightX, eyeY, w * 0.077f, pal.outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
                 }
 
                 val smile = Path().apply {
@@ -342,31 +447,31 @@ fun StudioBrainAnimatedCanvas(
                     drawOval(Color(0xFFFF7AA8), Offset(cx - w * 0.07f, cy + h * 0.185f), Size(w * 0.14f, h * 0.075f))
                     drawRoundRect(Color.White, Offset(cx - w * 0.08f, cy + h * 0.125f), Size(w * 0.16f, h * 0.038f), CornerRadius(w * 0.02f, w * 0.02f))
                 }
-                drawPath(smile, color = outline, style = Stroke(width = w * 0.015f))
+                drawPath(smile, color = pal.outline, style = Stroke(width = w * 0.015f))
 
                 val starPulse = 0.72f + 0.35f * sin(fxCycle * PI * 2.0).toFloat()
-                drawComposeSparkleStar(cx - w * 0.37f, cy - h * 0.27f, w * 0.060f * starPulse, Color(0xFFFDE047))
-                drawComposeSparkleStar(cx + w * 0.38f, cy - h * 0.24f, w * 0.048f * (1.35f - starPulse * 0.4f), Color.White)
-                drawComposeSparkleStar(cx + w * 0.39f, cy + h * 0.20f, w * 0.040f * starPulse, AppColors.MintGlow)
+                drawComposeSparkleStar(cx - w * 0.37f, cy - h * 0.27f, w * 0.062f * starPulse, Color(0xFFFDE047))
+                drawComposeSparkleStar(cx + w * 0.38f, cy - h * 0.24f, w * 0.050f * (1.35f - starPulse * 0.4f), Color.White)
+                drawComposeSparkleStar(cx + w * 0.39f, cy + h * 0.20f, w * 0.042f * starPulse, AppColors.MintGlow)
             }
 
             BrainMoodState.FOCUSED_GOOD -> {
                 scale(scaleX = 1f, scaleY = blinkScaleY, pivot = Offset(cx, eyeY)) {
-                    drawComposeGlossyEye(leftX, eyeY, w * 0.069f, outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
-                    drawComposeGlossyEye(rightX, eyeY, w * 0.069f, outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
+                    drawComposeGlossyEye(leftX, eyeY, w * 0.071f, pal.outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
+                    drawComposeGlossyEye(rightX, eyeY, w * 0.071f, pal.outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
                 }
 
-                drawArc(outline, 200f, 140f, false, Offset(leftX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
-                drawArc(outline, 200f, 140f, false, Offset(rightX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
+                drawArc(pal.outline, 200f, 140f, false, Offset(leftX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
+                drawArc(pal.outline, 200f, 140f, false, Offset(rightX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
 
                 val grin = Path().apply {
                     moveTo(cx - w * 0.095f, cy + h * 0.155f)
                     quadraticTo(cx, cy + h * 0.235f, cx + w * 0.095f, cy + h * 0.155f)
                 }
-                drawPath(grin, color = outline, style = Stroke(width = w * 0.020f, cap = StrokeCap.Round))
+                drawPath(grin, color = pal.outline, style = Stroke(width = w * 0.020f, cap = StrokeCap.Round))
 
                 val sPulse = 0.78f + 0.3f * sin(fxCycle * PI * 2.0).toFloat()
-                drawComposeSparkleStar(cx + w * 0.36f, cy - h * 0.26f, w * 0.046f * sPulse, AppColors.CyberCyan)
+                drawComposeSparkleStar(cx + w * 0.36f, cy - h * 0.26f, w * 0.048f * sPulse, AppColors.CyberCyan)
             }
 
             BrainMoodState.TIRED_SLIPPING -> {
@@ -374,19 +479,19 @@ fun StudioBrainAnimatedCanvas(
                 drawOval(Color(0x554A2C3B), Offset(rightX - w * 0.095f, eyeY + h * 0.02f), Size(w * 0.19f, h * 0.095f))
 
                 scale(scaleX = 1f, scaleY = blinkScaleY.coerceAtLeast(0.18f), pivot = Offset(cx, eyeY)) {
-                    drawComposeHeavyEye(leftX, eyeY, w * 0.084f, h * 0.056f, mid, shadow, outline, isRotten = false)
-                    drawComposeHeavyEye(rightX, eyeY, w * 0.084f, h * 0.056f, mid, shadow, outline, isRotten = false)
+                    drawComposeHeavyEye(leftX, eyeY, w * 0.084f, h * 0.056f, pal.mid, pal.shadow, pal.outline, isRotten = false)
+                    drawComposeHeavyEye(rightX, eyeY, w * 0.084f, h * 0.056f, pal.mid, pal.shadow, pal.outline, isRotten = false)
                 }
 
-                drawLine(outline, Offset(leftX - w * 0.085f, eyeY - h * 0.058f), Offset(leftX + w * 0.065f, eyeY - h * 0.098f), w * 0.019f, StrokeCap.Round)
-                drawLine(outline, Offset(rightX - w * 0.065f, eyeY - h * 0.098f), Offset(rightX + w * 0.085f, eyeY - h * 0.058f), w * 0.019f, StrokeCap.Round)
+                drawLine(pal.outline, Offset(leftX - w * 0.085f, eyeY - h * 0.058f), Offset(leftX + w * 0.065f, eyeY - h * 0.098f), w * 0.019f, StrokeCap.Round)
+                drawLine(pal.outline, Offset(rightX - w * 0.065f, eyeY - h * 0.098f), Offset(rightX + w * 0.085f, eyeY - h * 0.058f), w * 0.019f, StrokeCap.Round)
 
                 val mouth = Path().apply {
                     moveTo(cx - w * 0.088f, cy + h * 0.185f)
                     quadraticTo(cx - w * 0.03f, cy + h * 0.158f, cx, cy + h * 0.182f)
                     quadraticTo(cx + w * 0.03f, cy + h * 0.205f, cx + w * 0.088f, cy + h * 0.178f)
                 }
-                drawPath(mouth, color = outline, style = Stroke(width = w * 0.019f, cap = StrokeCap.Round))
+                drawPath(mouth, color = pal.outline, style = Stroke(width = w * 0.019f, cap = StrokeCap.Round))
 
                 val dropY = cy - h * 0.21f + h * 0.09f * fxCycle
                 val dropAlpha = (1f - fxCycle * 0.7f).coerceIn(0.15f, 1f)
@@ -413,19 +518,19 @@ fun StudioBrainAnimatedCanvas(
                     center = Offset(rightX, eyeY + h * 0.055f)
                 )
 
-                drawArc(outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(leftX - w * 0.105f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
-                drawArc(outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(rightX - w * 0.09f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
+                drawArc(pal.outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(leftX - w * 0.105f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
+                drawArc(pal.outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(rightX - w * 0.09f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
 
                 scale(scaleX = 1f, scaleY = blinkScaleY.coerceAtLeast(0.20f), pivot = Offset(cx, eyeY + h * 0.01f)) {
-                    drawComposeHeavyEye(leftX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, mid, shadow, outline, isRotten = true)
-                    drawComposeHeavyEye(rightX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, mid, shadow, outline, isRotten = true)
+                    drawComposeHeavyEye(leftX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, pal.mid, pal.shadow, pal.outline, isRotten = true)
+                    drawComposeHeavyEye(rightX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, pal.mid, pal.shadow, pal.outline, isRotten = true)
                 }
 
                 val frown = Path().apply {
                     moveTo(cx - w * 0.115f, cy + h * 0.215f)
                     cubicTo(cx - w * 0.045f, cy + h * 0.145f, cx + w * 0.045f, cy + h * 0.145f, cx + w * 0.115f, cy + h * 0.215f)
                 }
-                drawPath(frown, color = outline, style = Stroke(width = w * 0.022f, cap = StrokeCap.Round))
+                drawPath(frown, color = pal.outline, style = Stroke(width = w * 0.022f, cap = StrokeCap.Round))
 
                 val wispY = cy - h * 0.24f - h * 0.14f * fxCycle
                 val wispAlpha = sin(fxCycle * PI).toFloat().coerceIn(0f, 1f) * 0.48f
@@ -553,11 +658,12 @@ private data class BrainComposePalette(
     val outline: Color,
     val neckLight: Color,
     val neckMid: Color,
-    val glowColor: Color
+    val glowColor: Color,
+    val synapseColor: Color
 )
 
 // ============================================================================
-// 2. AAA STUDIO-GRADE 3D DARK KNIGHT SENTINEL (3-Point Lighting + Cape Billow)
+// 2. AAA STUDIO-GRADE 3D DARK KNIGHT SENTINEL (Kept Intact)
 // ============================================================================
 @Composable
 fun DarkKnight3DCanvas(
@@ -989,7 +1095,7 @@ fun DarkKnight3DCanvas(
 }
 
 // ============================================================================
-// 3. STUDIO 3D EXECUTION IGNITION REACTOR ORB (For 2-Minute Action Engine)
+// 3. STUDIO 3D EXECUTION IGNITION REACTOR ORB (Kept Intact)
 // ============================================================================
 @Composable
 fun ExecutionIgnitionOrbCanvas(
@@ -1025,7 +1131,6 @@ fun ExecutionIgnitionOrbCanvas(
         val cy = h * 0.5f
         val baseR = size.minDimension * 0.43f
 
-        // 1. Volumetric Plasma Glow
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -1041,7 +1146,6 @@ fun ExecutionIgnitionOrbCanvas(
             blendMode = BlendMode.Screen
         )
 
-        // 2. Twin Counter-Rotating 3D Gyroscopic Rings
         rotate(degrees = spin, pivot = Offset(cx, cy)) {
             drawOval(
                 brush = Brush.sweepGradient(listOf(accentColor, Color.Transparent, AppColors.MintGlow, Color.Transparent, accentColor)),
@@ -1059,7 +1163,6 @@ fun ExecutionIgnitionOrbCanvas(
             )
         }
 
-        // 3. Outer Progress Track & Luminous Arc
         val strokeW = 7.dp.toPx()
         drawCircle(
             color = AppColors.BgCardElevated,
@@ -1077,7 +1180,6 @@ fun ExecutionIgnitionOrbCanvas(
             style = Stroke(width = strokeW, cap = StrokeCap.Round)
         )
 
-        // 4. Inner Glass Core Sphere
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(Color.White.copy(alpha = 0.25f), accentColor.copy(alpha = 0.28f), Color(0xFF0A101D)),
@@ -1088,7 +1190,6 @@ fun ExecutionIgnitionOrbCanvas(
             center = Offset(cx, cy)
         )
 
-        // Orbiting Energy Spark along Progress Tip
         val tipAngle = (-90.0 + 360.0 * progress.coerceIn(0f, 1f)) * (PI / 180.0)
         val tipX = cx + (cos(tipAngle) * baseR * 0.86f).toFloat()
         val tipY = cy + (sin(tipAngle) * baseR * 0.86f).toFloat()
