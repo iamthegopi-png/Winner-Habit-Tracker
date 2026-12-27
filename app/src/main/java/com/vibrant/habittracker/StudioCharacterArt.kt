@@ -8,7 +8,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -39,7 +37,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ============================================================================
-// 1. MASTERPIECE STUDIO-GRADE 3D NEURAL BRAIN (Synapses, Touch Shockwave & Bokeh)
+// 1. FLAGSHIP AETHER HOLOGRAPHIC 3D NEURAL CORTEX (120fps Interactive Connectome)
 // ============================================================================
 @Composable
 fun StudioBrainAnimatedCanvas(
@@ -49,75 +47,71 @@ fun StudioBrainAnimatedCanvas(
     tapPulseSignal: Int = 0
 ) {
     val breathPhase: Float
-    val blinkScaleY: Float
-    val fxCycle: Float
+    val pulseCycle: Float
     val orbitAngle: Float
 
     if (animateMotion) {
-        val infinite = rememberInfiniteTransition(label = "studioBrainMasterpiece")
+        val infinite = rememberInfiniteTransition(label = "aetherNeuralCortex")
         val breath by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = if (mood == BrainMoodState.ROTTEN_SAD) 3200 else 2100,
+                    durationMillis = when (mood) {
+                        BrainMoodState.RADIANT_HAPPY -> 2000
+                        BrainMoodState.FOCUSED_GOOD -> 2500
+                        BrainMoodState.TIRED_SLIPPING -> 3200
+                        BrainMoodState.ROTTEN_SAD -> 1600
+                    },
                     easing = FastOutSlowInEasing
                 ),
                 repeatMode = RepeatMode.Reverse
             ),
-            label = "brainBreath"
+            label = "cortexBreath"
         )
-        val blink by infinite.animateFloat(
-            initialValue = 1f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = keyframes {
-                    durationMillis = 3900
-                    1f at 0
-                    1f at 3420
-                    0.07f at 3560
-                    1f at 3720
-                    1f at 3900
-                }
-            ),
-            label = "brainBlink"
-        )
-        val fx by infinite.animateFloat(
+        val pulse by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2500, easing = LinearEasing),
+                animation = tween(
+                    durationMillis = when (mood) {
+                        BrainMoodState.RADIANT_HAPPY -> 1900
+                        BrainMoodState.FOCUSED_GOOD -> 2600
+                        BrainMoodState.TIRED_SLIPPING -> 3800
+                        BrainMoodState.ROTTEN_SAD -> 3000
+                    },
+                    easing = LinearEasing
+                ),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "brainFx"
+            label = "synapsePulse"
         )
         val orbit by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(16000, easing = LinearEasing),
+                animation = tween(18000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "brainOrbit"
+            label = "hudOrbit"
         )
         breathPhase = breath
-        blinkScaleY = blink
-        fxCycle = fx
+        pulseCycle = pulse
         orbitAngle = orbit
     } else {
         breathPhase = 0.5f
-        blinkScaleY = 1f
-        fxCycle = 0.35f
-        orbitAngle = 25f
+        pulseCycle = 0.35f
+        orbitAngle = 30f
     }
 
-    val boopScale = remember { Animatable(1f) }
-    val shockwaveProgress = remember { Animatable(1f) }
+    // Event-driven interactive touch-to-fire synaptic shockwave
+    val tapScale = remember { Animatable(1f) }
+    val shockwave = remember { Animatable(1f) }
 
     LaunchedEffect(tapPulseSignal) {
         if (tapPulseSignal > 0) {
-            boopScale.snapTo(1.14f)
-            boopScale.animateTo(
+            tapScale.snapTo(1.09f)
+            tapScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -128,538 +122,392 @@ fun StudioBrainAnimatedCanvas(
     }
     LaunchedEffect(tapPulseSignal) {
         if (tapPulseSignal > 0) {
-            shockwaveProgress.snapTo(0f)
-            shockwaveProgress.animateTo(1f, tween(680, easing = LinearOutSlowInEasing))
+            shockwave.snapTo(0f)
+            shockwave.animateTo(1f, tween(760, easing = LinearOutSlowInEasing))
         }
     }
 
-    val squashX = (1f + (breathPhase - 0.5f) * 0.044f) * boopScale.value
-    val stretchY = (1f - (breathPhase - 0.5f) * 0.044f) * (2f - boopScale.value)
-    val floatY = if (mood == BrainMoodState.ROTTEN_SAD) {
-        (breathPhase - 0.5f) * 3.5f
-    } else {
-        -(breathPhase - 0.5f) * 9.5f
-    }
-    val tiltZ = when (mood) {
-        BrainMoodState.RADIANT_HAPPY -> (breathPhase - 0.5f) * 4.5f
-        BrainMoodState.ROTTEN_SAD -> -2.5f + (breathPhase - 0.5f) * 2.2f
-        else -> (breathPhase - 0.5f) * 1.5f
+    val floatY = -(breathPhase - 0.5f) * 6.5f
+    val dynamicScale = (1f + (breathPhase - 0.5f) * 0.028f) * tapScale.value
+
+    val pal = remember(mood) {
+        when (mood) {
+            BrainMoodState.RADIANT_HAPPY -> CortexComposePalette(
+                shellTop = Color(0xD8156F68),
+                shellMid = Color(0xE80A3E48),
+                shellDeep = Color(0xF2061E2A),
+                shellEdge = Color(0xFF030D16),
+                primaryNeon = Color(0xFF34D399),
+                secondaryNeon = Color(0xFF38BDF8),
+                accentGold = Color(0xFFFDE047)
+            )
+            BrainMoodState.FOCUSED_GOOD -> CortexComposePalette(
+                shellTop = Color(0xD81D4ED8),
+                shellMid = Color(0xE8162566),
+                shellDeep = Color(0xF20B1238),
+                shellEdge = Color(0xFF04081C),
+                primaryNeon = Color(0xFF38BDF8),
+                secondaryNeon = Color(0xFFA855F7),
+                accentGold = Color(0xFF7DD3FC)
+            )
+            BrainMoodState.TIRED_SLIPPING -> CortexComposePalette(
+                shellTop = Color(0xD878350F),
+                shellMid = Color(0xE8451D0C),
+                shellDeep = Color(0xF21F0D0A),
+                shellEdge = Color(0xFF0C0506),
+                primaryNeon = Color(0xFFFBBF24),
+                secondaryNeon = Color(0xFFF97316),
+                accentGold = Color(0xFFFDE68A)
+            )
+            BrainMoodState.ROTTEN_SAD -> CortexComposePalette(
+                shellTop = Color(0xD85E1226),
+                shellMid = Color(0xE8330A18),
+                shellDeep = Color(0xF218050C),
+                shellEdge = Color(0xFF0A0206),
+                primaryNeon = Color(0xFFF43F5E),
+                secondaryNeon = Color(0xFFFB7185),
+                accentGold = Color(0xFFFDA4AF)
+            )
+        }
     }
 
-    val pal = when (mood) {
-        BrainMoodState.RADIANT_HAPPY -> BrainComposePalette(
-            specTop = Color(0xFFFFE6F2), hi = Color(0xFFFFAFCB), mid = Color(0xFFFF6D9E),
-            shadow = Color(0xFFC53266), deep = Color(0xFF6A1436), outline = Color(0xFF390A1E),
-            neckLight = Color(0xFFFFD8E6), neckMid = Color(0xFFE07EA1),
-            glowColor = Color(0xFFFDE047), synapseColor = Color(0xFF34D399)
+    // 12 precision normalized connectome nodes per hemisphere (24 total)
+    val halfNodes = remember {
+        listOf(
+            0.09f to -0.26f, 0.21f to -0.22f, 0.13f to -0.14f,
+            0.28f to -0.10f, 0.08f to -0.04f, 0.22f to -0.01f,
+            0.32f to 0.06f, 0.14f to 0.09f, 0.26f to 0.16f,
+            0.09f to 0.19f, 0.19f to 0.26f, 0.07f to 0.27f
         )
-        BrainMoodState.FOCUSED_GOOD -> BrainComposePalette(
-            specTop = Color(0xFFFCE7F3), hi = Color(0xFFF9A8D4), mid = Color(0xFFEC4899),
-            shadow = Color(0xFF9D174D), deep = Color(0xFF500724), outline = Color(0xFF360B22),
-            neckLight = Color(0xFFF5C7DB), neckMid = Color(0xFFB85C85),
-            glowColor = Color(0xFF38BDF8), synapseColor = Color(0xFF7DD3FC)
-        )
-        BrainMoodState.TIRED_SLIPPING -> BrainComposePalette(
-            specTop = Color(0xFFEFE6EA), hi = Color(0xFFD5C1C9), mid = Color(0xFFA68B96),
-            shadow = Color(0xFF6B535D), deep = Color(0xFF3A2930), outline = Color(0xFF261A1F),
-            neckLight = Color(0xFFD8C8CE), neckMid = Color(0xFF8B737D),
-            glowColor = Color(0xFFF59E0B), synapseColor = Color(0xFFFCD34D)
-        )
-        BrainMoodState.ROTTEN_SAD -> BrainComposePalette(
-            specTop = Color(0xFFE5DFD4), hi = Color(0xFFC5BDB0), mid = Color(0xFF968D7E),
-            shadow = Color(0xFF5B5248), deep = Color(0xFF312B25), outline = Color(0xFF1E1916),
-            neckLight = Color(0xFFCFC7BA), neckMid = Color(0xFF756C61),
-            glowColor = Color(0xFFF43F5E), synapseColor = Color(0xFFFB7185)
+    }
+    val axonLinks = remember {
+        listOf(
+            0 to 1, 0 to 2, 1 to 3, 2 to 3, 2 to 4, 2 to 5,
+            3 to 5, 3 to 6, 4 to 5, 4 to 7, 5 to 6, 5 to 7,
+            6 to 8, 7 to 8, 7 to 9, 8 to 10, 9 to 10, 9 to 11, 10 to 11
         )
     }
 
     Canvas(
         modifier = modifier.graphicsLayer {
             translationY = floatY
-            rotationZ = tiltZ
-            scaleX = squashX
-            scaleY = stretchY
+            scaleX = dynamicScale
+            scaleY = dynamicScale
         }
     ) {
         val w = size.width
         val h = size.height
         val cx = w * 0.50f
-        val cy = h * 0.49f
+        val cy = h * 0.48f
 
-        // 1. Volumetric Neural Chamber Halo + Twin Tilted Orbital Rings
-        val haloRadius = (w * (0.46f + breathPhase * 0.05f)).coerceAtLeast(1f)
+        // 1. Deep Volumetric Bioluminescent Chamber Glow
+        val haloRadius = (w * (0.47f + breathPhase * 0.04f)).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    pal.glowColor.copy(alpha = if (mood == BrainMoodState.RADIANT_HAPPY) 0.48f else 0.28f),
-                    pal.synapseColor.copy(alpha = 0.16f),
+                    pal.primaryNeon.copy(alpha = if (mood == BrainMoodState.RADIANT_HAPPY) 0.45f else 0.30f),
+                    pal.secondaryNeon.copy(alpha = 0.15f),
                     Color.Transparent
                 ),
-                center = Offset(cx, cy * 0.96f),
+                center = Offset(cx, cy),
                 radius = haloRadius
             ),
             radius = haloRadius,
-            center = Offset(cx, cy * 0.96f),
+            center = Offset(cx, cy),
             blendMode = BlendMode.Screen
         )
 
-        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
-            rotate(degrees = orbitAngle, pivot = Offset(cx, cy)) {
-                drawOval(
-                    brush = Brush.sweepGradient(
-                        listOf(pal.synapseColor.copy(alpha = 0.65f), Color.Transparent, pal.glowColor.copy(alpha = 0.55f), Color.Transparent)
-                    ),
-                    topLeft = Offset(cx - w * 0.46f, cy - h * 0.20f),
-                    size = Size(w * 0.92f, h * 0.40f),
-                    style = Stroke(width = (w * 0.011f).coerceAtLeast(1f)),
-                    blendMode = BlendMode.Screen
-                )
-            }
-            for (k in 0..3) {
-                val a = (orbitAngle * PI / 180.0) + k * (PI / 2.0)
-                val px = cx + (cos(a) * w * 0.43f).toFloat()
-                val py = cy + (sin(a) * h * 0.34f).toFloat()
-                val pCol = if (k % 2 == 0) pal.glowColor else pal.synapseColor
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color.White, pCol, Color.Transparent), Offset(px, py), (w * 0.036f).coerceAtLeast(1f)),
-                    radius = w * 0.036f,
-                    center = Offset(px, py),
-                    blendMode = BlendMode.Screen
-                )
-            }
-        }
+        // 2. Counter-Rotating Precision Spatial HUD Telemetry Rings
+        val ringR = w * 0.445f
+        drawCircle(
+            color = pal.primaryNeon.copy(alpha = 0.22f),
+            radius = ringR,
+            center = Offset(cx, cy),
+            style = Stroke(width = (w * 0.005f).coerceAtLeast(1f))
+        )
 
-        val sw = shockwaveProgress.value
-        if (sw < 0.98f) {
-            val fade = (1f - sw).coerceIn(0f, 1f)
-            drawCircle(
-                color = pal.synapseColor.copy(alpha = fade * 0.8f),
-                radius = w * (0.24f + 0.30f * sw),
-                center = Offset(cx, cy),
-                style = Stroke(width = (w * 0.024f * fade).coerceAtLeast(1f)),
+        rotate(degrees = orbitAngle, pivot = Offset(cx, cy)) {
+            drawArc(
+                brush = Brush.sweepGradient(
+                    listOf(Color.Transparent, pal.primaryNeon.copy(alpha = 0.85f), Color.White.copy(alpha = 0.7f), Color.Transparent)
+                ),
+                startAngle = -35f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(cx - ringR, cy - ringR),
+                size = Size(ringR * 2f, ringR * 2f),
+                style = Stroke(width = (w * 0.011f).coerceAtLeast(1.4f), cap = StrokeCap.Round),
+                blendMode = BlendMode.Screen
+            )
+            drawArc(
+                color = pal.secondaryNeon.copy(alpha = 0.55f),
+                startAngle = 145f,
+                sweepAngle = 78f,
+                useCenter = false,
+                topLeft = Offset(cx - ringR, cy - ringR),
+                size = Size(ringR * 2f, ringR * 2f),
+                style = Stroke(width = (w * 0.008f).coerceAtLeast(1.1f), cap = StrokeCap.Round),
                 blendMode = BlendMode.Screen
             )
         }
 
-        // 2. Sculpted Stem / Collar with Cast Shadow
-        val neckPath = Path().apply {
-            moveTo(cx - w * 0.132f, cy + h * 0.23f)
-            cubicTo(cx - w * 0.128f, cy + h * 0.36f, cx - w * 0.19f, cy + h * 0.43f, cx - w * 0.25f, h * 0.99f)
-            lineTo(cx + w * 0.25f, h * 0.99f)
-            cubicTo(cx + w * 0.19f, cy + h * 0.43f, cx + w * 0.128f, cy + h * 0.36f, cx + w * 0.132f, cy + h * 0.23f)
-            close()
-        }
-        drawPath(
-            path = neckPath,
-            brush = Brush.verticalGradient(listOf(pal.deep, pal.neckMid, pal.neckLight), cy + h * 0.24f, h)
-        )
-        drawPath(
-            path = neckPath,
-            color = pal.outline,
-            style = Stroke(width = (w * 0.016f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
-        )
-
-        // 3. Sculpted Dual-Hemisphere Silhouette
-        val brainPath = Path().apply {
-            moveTo(cx, cy - h * 0.26f)
-            cubicTo(cx + w * 0.07f, cy - h * 0.385f, cx + w * 0.285f, cy - h * 0.375f, cx + w * 0.345f, cy - h * 0.20f)
-            cubicTo(cx + w * 0.465f, cy - h * 0.14f, cx + w * 0.475f, cy + h * 0.08f, cx + w * 0.365f, cy + h * 0.165f)
-            cubicTo(cx + w * 0.355f, cy + h * 0.285f, cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.11f, cy + h * 0.295f)
-            cubicTo(cx + w * 0.04f, cy + h * 0.335f, cx - w * 0.04f, cy + h * 0.335f, cx - w * 0.11f, cy + h * 0.295f)
-            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.355f, cy + h * 0.285f, cx - w * 0.365f, cy + h * 0.165f)
-            cubicTo(cx - w * 0.475f, cy + h * 0.08f, cx - w * 0.465f, cy - h * 0.14f, cx - w * 0.345f, cy - h * 0.20f)
-            cubicTo(cx - w * 0.285f, cy - h * 0.375f, cx - w * 0.07f, cy - h * 0.385f, cx, cy - h * 0.26f)
-            close()
-        }
-
-        drawPath(
-            path = brainPath,
-            brush = Brush.radialGradient(
-                colors = listOf(pal.specTop, pal.hi, pal.mid, pal.shadow, pal.deep),
-                center = Offset(cx - w * 0.13f, cy - h * 0.19f),
-                radius = (w * 0.64f).coerceAtLeast(1f)
+        // Precision degree ticks around perimeter
+        for (i in 0 until 24) {
+            val rad = (i * 15.0) * PI / 180.0
+            val rIn = ringR - w * (if (i % 6 == 0) 0.022f else 0.010f)
+            val rOut = ringR + w * 0.005f
+            drawLine(
+                color = pal.secondaryNeon.copy(alpha = if (i % 6 == 0) 0.55f else 0.26f),
+                start = Offset(cx + (cos(rad) * rIn).toFloat(), cy + (sin(rad) * rIn).toFloat()),
+                end = Offset(cx + (cos(rad) * rOut).toFloat(), cy + (sin(rad) * rOut).toFloat()),
+                strokeWidth = (w * 0.004f).coerceAtLeast(0.8f)
             )
-        )
+        }
 
-        // 4. Clipped Cortical Gyri, Subsurface Bounce, Traveling Electric Synapses & Specular Rim
-        clipPath(brainPath) {
+        // Dual Expanding Interactive Touch-Fire Synaptic Shockwaves
+        val sw = shockwave.value
+        if (sw < 0.98f) {
+            val fade = (1f - sw).coerceIn(0f, 1f)
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(pal.glowColor.copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(cx, cy + h * 0.27f),
-                    radius = (w * 0.38f).coerceAtLeast(1f)
-                ),
-                radius = w * 0.38f,
-                center = Offset(cx, cy + h * 0.27f)
+                color = pal.primaryNeon.copy(alpha = fade * 0.85f),
+                radius = w * (0.18f + 0.34f * sw),
+                center = Offset(cx, cy),
+                style = Stroke(width = (w * 0.022f * fade).coerceAtLeast(1f)),
+                blendMode = BlendMode.Screen
             )
-
-            val folds = listOf(
-                Path().apply {
-                    moveTo(cx, cy - h * 0.28f)
-                    cubicTo(cx - w * 0.015f, cy - h * 0.20f, cx + w * 0.015f, cy - h * 0.15f, cx, cy - h * 0.09f)
-                },
-                Path().apply {
-                    moveTo(cx - w * 0.28f, cy - h * 0.23f)
-                    cubicTo(cx - w * 0.19f, cy - h * 0.29f, cx - w * 0.14f, cy - h * 0.14f, cx - w * 0.06f, cy - h * 0.19f)
-                },
-                Path().apply {
-                    moveTo(cx + w * 0.28f, cy - h * 0.23f)
-                    cubicTo(cx + w * 0.19f, cy - h * 0.29f, cx + w * 0.14f, cy - h * 0.14f, cx + w * 0.06f, cy - h * 0.19f)
-                },
-                Path().apply {
-                    moveTo(cx - w * 0.41f, cy - h * 0.08f)
-                    cubicTo(cx - w * 0.30f, cy - h * 0.12f, cx - w * 0.28f, cy + h * 0.02f, cx - w * 0.37f, cy + h * 0.09f)
-                },
-                Path().apply {
-                    moveTo(cx + w * 0.41f, cy - h * 0.08f)
-                    cubicTo(cx + w * 0.30f, cy - h * 0.12f, cx + w * 0.28f, cy + h * 0.02f, cx + w * 0.37f, cy + h * 0.09f)
-                },
-                Path().apply {
-                    moveTo(cx - w * 0.31f, cy + h * 0.20f)
-                    quadraticTo(cx - w * 0.22f, cy + h * 0.16f, cx - w * 0.17f, cy + h * 0.26f)
-                },
-                Path().apply {
-                    moveTo(cx + w * 0.31f, cy + h * 0.20f)
-                    quadraticTo(cx + w * 0.22f, cy + h * 0.16f, cx + w * 0.17f, cy + h * 0.26f)
-                }
-            )
-
-            for (fold in folds) {
-                drawPath(
-                    path = fold,
-                    color = pal.deep.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.65f else 0.45f),
-                    style = Stroke(width = w * 0.038f, cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = fold,
-                    color = pal.specTop.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.28f else 0.56f),
-                    style = Stroke(width = w * 0.018f, cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = fold,
-                    color = pal.outline.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.72f else 0.50f),
-                    style = Stroke(width = w * 0.011f, cap = StrokeCap.Round)
-                )
-            }
-
-            if (mood == BrainMoodState.FOCUSED_GOOD || mood == BrainMoodState.RADIANT_HAPPY) {
-                val leftSynapse = Path().apply {
-                    moveTo(cx - w * 0.31f, cy - h * 0.18f)
-                    quadraticTo(cx - w * 0.18f, cy - h * 0.28f, cx - w * 0.06f, cy - h * 0.17f)
-                }
-                val rightSynapse = Path().apply {
-                    moveTo(cx + w * 0.31f, cy - h * 0.18f)
-                    quadraticTo(cx + w * 0.18f, cy - h * 0.28f, cx + w * 0.06f, cy - h * 0.17f)
-                }
-                val synAlpha = 0.35f + 0.35f * sin(fxCycle * PI * 2.0).toFloat()
-                drawPath(leftSynapse, pal.synapseColor.copy(alpha = synAlpha), style = Stroke(w * 0.012f, cap = StrokeCap.Round), blendMode = BlendMode.Screen)
-                drawPath(rightSynapse, pal.synapseColor.copy(alpha = synAlpha), style = Stroke(w * 0.012f, cap = StrokeCap.Round), blendMode = BlendMode.Screen)
-
-                val sparkX1 = cx - w * 0.30f + w * 0.24f * fxCycle
-                val sparkY1 = cy - h * 0.18f - sin(fxCycle * PI).toFloat() * h * 0.08f
-                val sparkX2 = cx + w * 0.30f - w * 0.24f * ((fxCycle + 0.5f) % 1f)
-                val sparkY2 = cy - h * 0.18f - sin(((fxCycle + 0.5f) % 1f) * PI).toFloat() * h * 0.08f
-
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color.White, pal.synapseColor, Color.Transparent), Offset(sparkX1, sparkY1), (w * 0.075f).coerceAtLeast(1f)),
-                    radius = w * 0.075f,
-                    center = Offset(sparkX1, sparkY1),
-                    blendMode = BlendMode.Screen
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color.White, pal.glowColor, Color.Transparent), Offset(sparkX2, sparkY2), (w * 0.070f).coerceAtLeast(1f)),
-                    radius = w * 0.070f,
-                    center = Offset(sparkX2, sparkY2),
-                    blendMode = BlendMode.Screen
-                )
-            }
-
-            if (mood == BrainMoodState.ROTTEN_SAD) {
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x554E5438), Color.Transparent), Offset(cx - w * 0.24f, cy - h * 0.17f), (w * 0.11f).coerceAtLeast(1f)),
-                    radius = w * 0.11f,
-                    center = Offset(cx - w * 0.24f, cy - h * 0.17f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x554E5438), Color.Transparent), Offset(cx + w * 0.26f, cy + h * 0.10f), (w * 0.12f).coerceAtLeast(1f)),
-                    radius = w * 0.12f,
-                    center = Offset(cx + w * 0.26f, cy + h * 0.10f)
-                )
-            }
-
-            drawArc(
-                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.18f else 0.50f),
-                startAngle = 192f,
-                sweepAngle = 104f,
-                useCenter = false,
-                topLeft = Offset(cx - w * 0.35f, cy - h * 0.31f),
-                size = Size(w * 0.32f, h * 0.28f),
-                style = Stroke(width = w * 0.020f, cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = Color.White.copy(alpha = if (mood == BrainMoodState.ROTTEN_SAD) 0.14f else 0.40f),
-                startAngle = 245f,
-                sweepAngle = 98f,
-                useCenter = false,
-                topLeft = Offset(cx + w * 0.03f, cy - h * 0.31f),
-                size = Size(w * 0.32f, h * 0.28f),
-                style = Stroke(width = w * 0.020f, cap = StrokeCap.Round)
+            drawCircle(
+                color = pal.accentGold.copy(alpha = fade * 0.55f),
+                radius = w * (0.12f + 0.28f * sw),
+                center = Offset(cx, cy),
+                style = Stroke(width = (w * 0.010f * fade).coerceAtLeast(0.8f)),
+                blendMode = BlendMode.Screen
             )
         }
 
+        // 3. Translucent Glowing Brainstem Conduit
+        val stemPath = Path().apply {
+            moveTo(cx - w * 0.055f, cy + h * 0.25f)
+            cubicTo(cx - w * 0.048f, cy + h * 0.34f, cx - w * 0.070f, cy + h * 0.39f, cx - w * 0.045f, cy + h * 0.435f)
+            lineTo(cx + w * 0.045f, cy + h * 0.435f)
+            cubicTo(cx + w * 0.070f, cy + h * 0.39f, cx + w * 0.048f, cy + h * 0.34f, cx + w * 0.055f, cy + h * 0.25f)
+            close()
+        }
         drawPath(
-            path = brainPath,
-            color = pal.outline,
-            style = Stroke(width = (w * 0.016f).coerceAtLeast(1.3f), join = StrokeJoin.Round)
+            path = stemPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(pal.primaryNeon.copy(alpha = 0.72f), pal.shellDeep, Color.Transparent),
+                startY = cy + h * 0.24f,
+                endY = cy + h * 0.44f
+            )
         )
 
-        // 5. Studio Expressive Face (Gemstone Irises + Natural Blinking + Mood FX)
-        val leftX = cx - w * 0.145f
-        val rightX = cx + w * 0.145f
-        val eyeY = cy + h * 0.018f
+        // 4. Anatomical Dual-Hemisphere Translucent Glass Cerebrum
+        val gap = w * 0.014f
+        val leftHemi = Path().apply {
+            moveTo(cx - gap, cy - h * 0.34f)
+            cubicTo(cx - w * 0.13f, cy - h * 0.36f, cx - w * 0.27f, cy - h * 0.27f, cx - w * 0.31f, cy - h * 0.13f)
+            cubicTo(cx - w * 0.39f, cy - h * 0.03f, cx - w * 0.39f, cy + h * 0.14f, cx - w * 0.29f, cy + h * 0.24f)
+            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.07f, cy + h * 0.345f, cx - gap, cy + h * 0.27f)
+            cubicTo(cx - w * 0.028f, cy + h * 0.10f, cx - w * 0.028f, cy - h * 0.14f, cx - gap, cy - h * 0.34f)
+            close()
+        }
+        val rightHemi = Path().apply {
+            moveTo(cx + gap, cy - h * 0.34f)
+            cubicTo(cx + w * 0.13f, cy - h * 0.36f, cx + w * 0.27f, cy - h * 0.27f, cx + w * 0.31f, cy - h * 0.13f)
+            cubicTo(cx + w * 0.39f, cy - h * 0.03f, cx + w * 0.39f, cy + h * 0.14f, cx + w * 0.29f, cy + h * 0.24f)
+            cubicTo(cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.07f, cy + h * 0.345f, cx + gap, cy + h * 0.27f)
+            cubicTo(cx + w * 0.028f, cy + h * 0.10f, cx + w * 0.028f, cy - h * 0.14f, cx + gap, cy - h * 0.34f)
+            close()
+        }
 
-        when (mood) {
-            BrainMoodState.RADIANT_HAPPY -> {
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x66FF3E81), Color.Transparent), Offset(leftX - w * 0.04f, eyeY + h * 0.09f), (w * 0.09f).coerceAtLeast(1f)),
-                    radius = w * 0.09f,
-                    center = Offset(leftX - w * 0.04f, eyeY + h * 0.09f)
+        val glassFill = Brush.radialGradient(
+            colors = listOf(pal.shellTop, pal.shellMid, pal.shellDeep, pal.shellEdge),
+            center = Offset(cx - w * 0.12f, cy - h * 0.16f),
+            radius = (w * 0.56f).coerceAtLeast(1f)
+        )
+        drawPath(leftHemi, brush = glassFill)
+        drawPath(rightHemi, brush = glassFill)
+
+        // Internal sculpted cortical sulci & dome refraction inside each hemisphere
+        drawComposeHemisphereSulci(leftHemi, cx, cy, w, h, pal, isLeft = true, breath = breathPhase)
+        drawComposeHemisphereSulci(rightHemi, cx, cy, w, h, pal, isLeft = false, breath = breathPhase)
+
+        // Crisp translucent glass silhouette rim
+        val rimBrush = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.80f), pal.primaryNeon, pal.secondaryNeon.copy(alpha = 0.75f)),
+            startY = cy - h * 0.36f,
+            endY = cy + h * 0.34f
+        )
+        drawPath(leftHemi, color = pal.primaryNeon.copy(alpha = 0.35f), style = Stroke(width = w * 0.018f), blendMode = BlendMode.Screen)
+        drawPath(rightHemi, color = pal.primaryNeon.copy(alpha = 0.35f), style = Stroke(width = w * 0.018f), blendMode = BlendMode.Screen)
+        drawPath(leftHemi, brush = rimBrush, style = Stroke(width = (w * 0.0075f).coerceAtLeast(1.1f), join = StrokeJoin.Round))
+        drawPath(rightHemi, brush = rimBrush, style = Stroke(width = (w * 0.0075f).coerceAtLeast(1.1f), join = StrokeJoin.Round))
+
+        // 5. Live 24-Node Firing Neural Connectome & Traveling Action-Potential Photons
+        val synBaseAlpha = when (mood) {
+            BrainMoodState.RADIANT_HAPPY -> 0.55f
+            BrainMoodState.FOCUSED_GOOD -> 0.45f
+            BrainMoodState.TIRED_SLIPPING -> 0.30f
+            BrainMoodState.ROTTEN_SAD -> 0.25f
+        }
+
+        // Cross-hemisphere Corpus Callosum bridges with traveling photon
+        listOf(0, 4, 7, 9).forEachIndexed { bIdx, nodeIdx ->
+            val (nx, ny) = halfNodes[nodeIdx]
+            val y = cy + ny * h
+            val startPt = Offset(cx - nx * w, y)
+            val endPt = Offset(cx + nx * w, y)
+            drawLine(pal.primaryNeon.copy(alpha = synBaseAlpha), startPt, endPt, (w * 0.0055f).coerceAtLeast(0.8f), StrokeCap.Round, blendMode = BlendMode.Screen)
+
+            val t = (pulseCycle + bIdx * 0.27f) % 1f
+            val px = startPt.x + (endPt.x - startPt.x) * t
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White, pal.accentGold, Color.Transparent), Offset(px, y), (w * 0.032f).coerceAtLeast(1f)),
+                radius = w * 0.032f,
+                center = Offset(px, y),
+                blendMode = BlendMode.Screen
+            )
+        }
+
+        // Intra-hemisphere axons + live firing pulses
+        for (dir in listOf(-1f, 1f)) {
+            axonLinks.forEachIndexed { linkIdx, (a, b) ->
+                val (ax, ay) = halfNodes[a]
+                val (bx, by) = halfNodes[b]
+                val pA = Offset(cx + dir * ax * w, cy + ay * h)
+                val pB = Offset(cx + dir * bx * w, cy + by * h)
+
+                drawLine(
+                    color = pal.primaryNeon.copy(alpha = synBaseAlpha * 0.85f),
+                    start = pA,
+                    end = pB,
+                    strokeWidth = (w * 0.0042f).coerceAtLeast(0.7f),
+                    cap = StrokeCap.Round,
+                    blendMode = BlendMode.Screen
                 )
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x66FF3E81), Color.Transparent), Offset(rightX + w * 0.04f, eyeY + h * 0.09f), (w * 0.09f).coerceAtLeast(1f)),
-                    radius = w * 0.09f,
-                    center = Offset(rightX + w * 0.04f, eyeY + h * 0.09f)
-                )
 
-                scale(scaleX = 1f, scaleY = blinkScaleY, pivot = Offset(cx, eyeY)) {
-                    drawComposeGlossyEye(leftX, eyeY, w * 0.077f, pal.outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
-                    drawComposeGlossyEye(rightX, eyeY, w * 0.077f, pal.outline, Color(0xFF38BDF8), Color(0xFF0F172A), sparkling = true)
+                // Every 3rd axon fires a live traveling action potential photon
+                if (linkIdx % 3 == 0) {
+                    val phaseOffset = (linkIdx * 0.19f + if (dir > 0f) 0.35f else 0f) % 1f
+                    val t = (pulseCycle + phaseOffset) % 1f
+                    val px = pA.x + (pB.x - pA.x) * t
+                    val py = pA.y + (pB.y - pA.y) * t
+                    val flareColor = if (linkIdx % 6 == 0) pal.accentGold else pal.secondaryNeon
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White, flareColor, Color.Transparent),
+                            center = Offset(px, py),
+                            radius = (w * 0.034f).coerceAtLeast(1f)
+                        ),
+                        radius = w * 0.034f,
+                        center = Offset(px, py),
+                        blendMode = BlendMode.Screen
+                    )
                 }
-
-                val smile = Path().apply {
-                    moveTo(cx - w * 0.115f, cy + h * 0.135f)
-                    cubicTo(cx - w * 0.06f, cy + h * 0.155f, cx + w * 0.06f, cy + h * 0.155f, cx + w * 0.115f, cy + h * 0.135f)
-                    cubicTo(cx + w * 0.095f, cy + h * 0.255f, cx - w * 0.095f, cy + h * 0.255f, cx - w * 0.115f, cy + h * 0.135f)
-                    close()
-                }
-                drawPath(smile, color = Color(0xFF5A0F2E))
-                clipPath(smile) {
-                    drawOval(Color(0xFFFF7AA8), Offset(cx - w * 0.07f, cy + h * 0.185f), Size(w * 0.14f, h * 0.075f))
-                    drawRoundRect(Color.White, Offset(cx - w * 0.08f, cy + h * 0.125f), Size(w * 0.16f, h * 0.038f), CornerRadius(w * 0.02f, w * 0.02f))
-                }
-                drawPath(smile, color = pal.outline, style = Stroke(width = w * 0.015f))
-
-                val starPulse = 0.72f + 0.35f * sin(fxCycle * PI * 2.0).toFloat()
-                drawComposeSparkleStar(cx - w * 0.37f, cy - h * 0.27f, w * 0.062f * starPulse, Color(0xFFFDE047))
-                drawComposeSparkleStar(cx + w * 0.38f, cy - h * 0.24f, w * 0.050f * (1.35f - starPulse * 0.4f), Color.White)
-                drawComposeSparkleStar(cx + w * 0.39f, cy + h * 0.20f, w * 0.042f * starPulse, AppColors.MintGlow)
             }
 
-            BrainMoodState.FOCUSED_GOOD -> {
-                scale(scaleX = 1f, scaleY = blinkScaleY, pivot = Offset(cx, eyeY)) {
-                    drawComposeGlossyEye(leftX, eyeY, w * 0.071f, pal.outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
-                    drawComposeGlossyEye(rightX, eyeY, w * 0.071f, pal.outline, Color(0xFF6366F1), Color(0xFF1E1B4B), sparkling = false)
-                }
+            // Glowing synaptic nodes
+            halfNodes.forEachIndexed { idx, (nx, ny) ->
+                val pt = Offset(cx + dir * nx * w, cy + ny * h)
+                val nodePulse = 0.65f + 0.35f * sin((pulseCycle * 2.0 * PI) + idx * 0.7).toFloat()
+                val baseR = if (idx % 3 == 0) w * 0.015f else w * 0.010f
+                val haloR = (baseR * (2.2f + nodePulse * 0.8f)).coerceAtLeast(1f)
 
-                drawArc(pal.outline, 200f, 140f, false, Offset(leftX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
-                drawArc(pal.outline, 200f, 140f, false, Offset(rightX - w * 0.075f, eyeY - h * 0.125f), Size(w * 0.15f, h * 0.08f), style = Stroke(w * 0.020f, cap = StrokeCap.Round))
-
-                val grin = Path().apply {
-                    moveTo(cx - w * 0.095f, cy + h * 0.155f)
-                    quadraticTo(cx, cy + h * 0.235f, cx + w * 0.095f, cy + h * 0.155f)
-                }
-                drawPath(grin, color = pal.outline, style = Stroke(width = w * 0.020f, cap = StrokeCap.Round))
-
-                val sPulse = 0.78f + 0.3f * sin(fxCycle * PI * 2.0).toFloat()
-                drawComposeSparkleStar(cx + w * 0.36f, cy - h * 0.26f, w * 0.048f * sPulse, AppColors.CyberCyan)
-            }
-
-            BrainMoodState.TIRED_SLIPPING -> {
-                drawOval(Color(0x554A2C3B), Offset(leftX - w * 0.095f, eyeY + h * 0.02f), Size(w * 0.19f, h * 0.095f))
-                drawOval(Color(0x554A2C3B), Offset(rightX - w * 0.095f, eyeY + h * 0.02f), Size(w * 0.19f, h * 0.095f))
-
-                scale(scaleX = 1f, scaleY = blinkScaleY.coerceAtLeast(0.18f), pivot = Offset(cx, eyeY)) {
-                    drawComposeHeavyEye(leftX, eyeY, w * 0.084f, h * 0.056f, pal.mid, pal.shadow, pal.outline, isRotten = false)
-                    drawComposeHeavyEye(rightX, eyeY, w * 0.084f, h * 0.056f, pal.mid, pal.shadow, pal.outline, isRotten = false)
-                }
-
-                drawLine(pal.outline, Offset(leftX - w * 0.085f, eyeY - h * 0.058f), Offset(leftX + w * 0.065f, eyeY - h * 0.098f), w * 0.019f, StrokeCap.Round)
-                drawLine(pal.outline, Offset(rightX - w * 0.065f, eyeY - h * 0.098f), Offset(rightX + w * 0.085f, eyeY - h * 0.058f), w * 0.019f, StrokeCap.Round)
-
-                val mouth = Path().apply {
-                    moveTo(cx - w * 0.088f, cy + h * 0.185f)
-                    quadraticTo(cx - w * 0.03f, cy + h * 0.158f, cx, cy + h * 0.182f)
-                    quadraticTo(cx + w * 0.03f, cy + h * 0.205f, cx + w * 0.088f, cy + h * 0.178f)
-                }
-                drawPath(mouth, color = pal.outline, style = Stroke(width = w * 0.019f, cap = StrokeCap.Round))
-
-                val dropY = cy - h * 0.21f + h * 0.09f * fxCycle
-                val dropAlpha = (1f - fxCycle * 0.7f).coerceIn(0.15f, 1f)
-                val r = w * 0.048f
-                val dropPath = Path().apply {
-                    moveTo(cx + w * 0.31f, dropY)
-                    cubicTo(cx + w * 0.31f + r, dropY + r * 1.1f, cx + w * 0.31f + r, dropY + r * 1.9f, cx + w * 0.31f, dropY + r * 1.95f)
-                    cubicTo(cx + w * 0.31f - r, dropY + r * 1.9f, cx + w * 0.31f - r, dropY + r * 1.1f, cx + w * 0.31f, dropY)
-                    close()
-                }
-                drawPath(dropPath, color = AppColors.CyberCyan.copy(alpha = dropAlpha))
-                drawCircle(Color.White.copy(alpha = dropAlpha), r * 0.22f, Offset(cx + w * 0.31f - r * 0.22f, dropY + r * 1.2f))
-            }
-
-            BrainMoodState.ROTTEN_SAD -> {
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xB84D2936), Color.Transparent), Offset(leftX, eyeY + h * 0.055f), (w * 0.135f).coerceAtLeast(1f)),
-                    radius = w * 0.135f,
-                    center = Offset(leftX, eyeY + h * 0.055f)
+                    brush = Brush.radialGradient(
+                        colors = listOf(pal.primaryNeon.copy(alpha = 0.85f * nodePulse), Color.Transparent),
+                        center = pt,
+                        radius = haloR
+                    ),
+                    radius = haloR,
+                    center = pt,
+                    blendMode = BlendMode.Screen
                 )
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xB84D2936), Color.Transparent), Offset(rightX, eyeY + h * 0.055f), (w * 0.135f).coerceAtLeast(1f)),
-                    radius = w * 0.135f,
-                    center = Offset(rightX, eyeY + h * 0.055f)
-                )
-
-                drawArc(pal.outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(leftX - w * 0.105f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
-                drawArc(pal.outline.copy(alpha = 0.7f), 14f, 152f, false, Offset(rightX - w * 0.09f, eyeY + h * 0.02f), Size(w * 0.195f, h * 0.095f), style = Stroke(w * 0.012f, cap = StrokeCap.Round))
-
-                scale(scaleX = 1f, scaleY = blinkScaleY.coerceAtLeast(0.20f), pivot = Offset(cx, eyeY + h * 0.01f)) {
-                    drawComposeHeavyEye(leftX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, pal.mid, pal.shadow, pal.outline, isRotten = true)
-                    drawComposeHeavyEye(rightX, eyeY + h * 0.012f, w * 0.096f, h * 0.062f, pal.mid, pal.shadow, pal.outline, isRotten = true)
-                }
-
-                val frown = Path().apply {
-                    moveTo(cx - w * 0.115f, cy + h * 0.215f)
-                    cubicTo(cx - w * 0.045f, cy + h * 0.145f, cx + w * 0.045f, cy + h * 0.145f, cx + w * 0.115f, cy + h * 0.215f)
-                }
-                drawPath(frown, color = pal.outline, style = Stroke(width = w * 0.022f, cap = StrokeCap.Round))
-
-                val wispY = cy - h * 0.24f - h * 0.14f * fxCycle
-                val wispAlpha = sin(fxCycle * PI).toFloat().coerceIn(0f, 1f) * 0.48f
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xFF9F1239).copy(alpha = wispAlpha), Color.Transparent), Offset(cx - w * 0.20f, wispY), (w * 0.08f).coerceAtLeast(1f)),
-                    radius = w * 0.08f,
-                    center = Offset(cx - w * 0.20f, wispY)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xFF78716C).copy(alpha = wispAlpha), Color.Transparent), Offset(cx + w * 0.22f, wispY + h * 0.04f), (w * 0.07f).coerceAtLeast(1f)),
-                    radius = w * 0.07f,
-                    center = Offset(cx + w * 0.22f, wispY + h * 0.04f)
+                    color = Color.White.copy(alpha = 0.72f + 0.28f * nodePulse),
+                    radius = (baseR * 0.62f).coerceAtLeast(1f),
+                    center = pt
                 )
             }
         }
     }
 }
 
-private fun DrawScope.drawComposeGlossyEye(
-    x: Float,
-    y: Float,
-    r: Float,
-    outline: Color,
-    irisLight: Color,
-    irisDark: Color,
-    sparkling: Boolean
+private fun DrawScope.drawComposeHemisphereSulci(
+    clipHemi: Path,
+    cx: Float,
+    cy: Float,
+    w: Float,
+    h: Float,
+    pal: CortexComposePalette,
+    isLeft: Boolean,
+    breath: Float
 ) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White, Color(0xFFF1F5F9), Color(0xFFCBD5E1)),
-            center = Offset(x - r * 0.2f, y - r * 0.2f),
-            radius = (r * 1.1f).coerceAtLeast(1f)
-        ),
-        radius = r,
-        center = Offset(x, y)
-    )
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(irisLight, irisDark, Color(0xFF090B12)),
-            center = Offset(x, y + r * 0.18f),
-            radius = (r * 0.78f).coerceAtLeast(1f)
-        ),
-        radius = r * 0.74f,
-        center = Offset(x, y)
-    )
-    drawCircle(Color(0xFF090B12), r * 0.44f, Offset(x, y))
-    drawOval(Color.White, Offset(x - r * 0.50f, y - r * 0.52f), Size(r * 0.46f, r * 0.40f))
-    if (sparkling) {
-        drawCircle(Color.White, r * 0.16f, Offset(x + r * 0.26f, y + r * 0.26f))
-    }
-    drawCircle(outline, r, Offset(x, y), style = Stroke(width = r * 0.20f))
-}
-
-private fun DrawScope.drawComposeHeavyEye(
-    x: Float,
-    y: Float,
-    rx: Float,
-    ry: Float,
-    lidMid: Color,
-    lidShadow: Color,
-    outline: Color,
-    isRotten: Boolean
-) {
-    val topLeft = Offset(x - rx, y - ry)
-    val ovalSize = Size(rx * 2f, ry * 2f)
-
-    drawOval(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                if (isRotten) Color(0xFFEDE2DA) else Color(0xFFFBF8FA),
-                if (isRotten) Color(0xFFD9B8B4) else Color(0xFFE2D8DF)
+    val dir = if (isLeft) -1f else 1f
+    clipPath(clipHemi) {
+        // Bioluminescent subsurface core
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(pal.primaryNeon.copy(alpha = 0.24f + breath * 0.10f), Color.Transparent),
+                center = Offset(cx + dir * w * 0.15f, cy - h * 0.02f),
+                radius = (w * 0.25f).coerceAtLeast(1f)
             ),
-            center = Offset(x, y),
-            radius = (rx * 1.05f).coerceAtLeast(1f)
-        ),
-        topLeft = topLeft,
-        size = ovalSize
-    )
-    drawCircle(if (isRotten) Color(0xFF453A36) else Color(0xFF3F3D56), ry * 0.60f, Offset(x, y + ry * 0.14f))
-    drawCircle(Color(0xFF141012), ry * 0.35f, Offset(x, y + ry * 0.15f))
-    drawCircle(Color.White.copy(alpha = 0.75f), ry * 0.15f, Offset(x - ry * 0.18f, y + ry * 0.04f))
+            radius = w * 0.25f,
+            center = Offset(cx + dir * w * 0.15f, cy - h * 0.02f),
+            blendMode = BlendMode.Screen
+        )
 
-    val lidCutY = if (isRotten) y + ry * 0.12f else y - ry * 0.10f
-    val lidPath = Path().apply {
-        moveTo(x - rx, y)
-        cubicTo(x - rx, y - ry * 1.25f, x + rx, y - ry * 1.25f, x + rx, y)
-        lineTo(x + rx, lidCutY)
-        quadraticTo(x, lidCutY + ry * (if (isRotten) 0.30f else 0.12f), x - rx, lidCutY)
-        close()
-    }
-    drawPath(lidPath, brush = Brush.verticalGradient(listOf(lidMid, lidShadow), y - ry, lidCutY + ry * 0.25f))
-    drawOval(outline, topLeft, ovalSize, style = Stroke(width = rx * 0.16f))
+        val sulci = listOf(
+            Path().apply {
+                moveTo(cx + dir * w * 0.04f, cy - h * 0.24f)
+                cubicTo(cx + dir * w * 0.14f, cy - h * 0.27f, cx + dir * w * 0.24f, cy - h * 0.18f, cx + dir * w * 0.18f, cy - h * 0.10f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.29f, cy - h * 0.10f)
+                cubicTo(cx + dir * w * 0.20f, cy - h * 0.06f, cx + dir * w * 0.10f, cy - h * 0.11f, cx + dir * w * 0.05f, cy - h * 0.02f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.34f, cy + h * 0.04f)
+                cubicTo(cx + dir * w * 0.24f, cy + h * 0.01f, cx + dir * w * 0.17f, cy + h * 0.10f, cx + dir * w * 0.06f, cy + h * 0.08f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.28f, cy + h * 0.18f)
+                cubicTo(cx + dir * w * 0.20f, cy + h * 0.15f, cx + dir * w * 0.13f, cy + h * 0.23f, cx + dir * w * 0.06f, cy + h * 0.20f)
+            },
+            Path().apply {
+                moveTo(cx + dir * w * 0.21f, cy - h * 0.29f)
+                quadraticTo(cx + dir * w * 0.17f, cy - h * 0.21f, cx + dir * w * 0.27f, cy - h * 0.17f)
+            }
+        )
 
-    val lidEdge = Path().apply {
-        moveTo(x - rx * 1.04f, lidCutY)
-        quadraticTo(x, lidCutY + ry * (if (isRotten) 0.30f else 0.12f), x + rx * 1.04f, lidCutY)
+        for (s in sulci) {
+            drawPath(s, color = pal.shellEdge.copy(alpha = 0.72f), style = Stroke(width = w * 0.024f, cap = StrokeCap.Round))
+            drawPath(s, color = pal.primaryNeon.copy(alpha = 0.55f), style = Stroke(width = w * 0.009f, cap = StrokeCap.Round), blendMode = BlendMode.Screen)
+            drawPath(s, color = Color.White.copy(alpha = 0.38f), style = Stroke(width = (w * 0.0035f).coerceAtLeast(0.8f), cap = StrokeCap.Round))
+        }
+
+        // Specular upper glass rim reflection
+        val topLeft = if (isLeft) Offset(cx - w * 0.34f, cy - h * 0.32f) else Offset(cx + w * 0.04f, cy - h * 0.32f)
+        drawArc(
+            color = Color.White.copy(alpha = 0.36f),
+            startAngle = if (isLeft) 195f else 265f,
+            sweepAngle = 82f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = Size(w * 0.30f, h * 0.34f),
+            style = Stroke(width = w * 0.015f, cap = StrokeCap.Round)
+        )
     }
-    drawPath(lidEdge, color = outline, style = Stroke(width = rx * 0.19f, cap = StrokeCap.Round))
 }
 
-private fun DrawScope.drawComposeSparkleStar(cx: Float, cy: Float, r: Float, color: Color) {
-    drawCircle(
-        brush = Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), Offset(cx, cy), (r * 1.3f).coerceAtLeast(1f)),
-        radius = r * 1.3f,
-        center = Offset(cx, cy),
-        blendMode = BlendMode.Screen
-    )
-    val star = Path().apply {
-        moveTo(cx, cy - r)
-        quadraticTo(cx, cy, cx + r, cy)
-        quadraticTo(cx, cy, cx, cy + r)
-        quadraticTo(cx, cy, cx - r, cy)
-        quadraticTo(cx, cy, cx, cy - r)
-        close()
-    }
-    drawPath(star, color = color)
-}
-
-private data class BrainComposePalette(
-    val specTop: Color,
-    val hi: Color,
-    val mid: Color,
-    val shadow: Color,
-    val deep: Color,
-    val outline: Color,
-    val neckLight: Color,
-    val neckMid: Color,
-    val glowColor: Color,
-    val synapseColor: Color
+private data class CortexComposePalette(
+    val shellTop: Color,
+    val shellMid: Color,
+    val shellDeep: Color,
+    val shellEdge: Color,
+    val primaryNeon: Color,
+    val secondaryNeon: Color,
+    val accentGold: Color
 )
 
 // ============================================================================
