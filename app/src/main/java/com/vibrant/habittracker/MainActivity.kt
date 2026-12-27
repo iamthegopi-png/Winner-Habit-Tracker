@@ -46,11 +46,13 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
 
     private val resumeSignal = mutableIntStateOf(0)
+    private val widgetTabRequest = mutableIntStateOf(-1)
+    private val widgetIgniteRequestSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        silenceIfLaunchedFromNotification(intent)
+        handleIncomingIntent(intent)
 
         setContent {
             MaterialTheme(
@@ -63,7 +65,12 @@ class MainActivity : ComponentActivity() {
                     onSurface = AppColors.TextPrimary
                 )
             ) {
-                AlphaMasterpieceStudioApp(resumeTick = resumeSignal.intValue)
+                AlphaMasterpieceStudioApp(
+                    resumeTick = resumeSignal.intValue,
+                    requestedTab = widgetTabRequest.intValue,
+                    igniteRequestSignal = widgetIgniteRequestSignal.intValue,
+                    onConsumeTabRequest = { widgetTabRequest.intValue = -1 }
+                )
             }
         }
     }
@@ -71,7 +78,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        silenceIfLaunchedFromNotification(intent)
+        handleIncomingIntent(intent)
         resumeSignal.intValue += 1
     }
 
@@ -98,9 +105,17 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun silenceIfLaunchedFromNotification(intent: Intent?) {
-        if (intent?.getBooleanExtra("EXTRA_SILENCE_ON_OPEN", false) == true) {
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra("EXTRA_SILENCE_ON_OPEN", false)) {
             AlarmSoundForegroundService.stopActiveAlarm(this)
+        }
+        val tab = intent.getIntExtra("EXTRA_OPEN_TAB", -1)
+        if (tab in 0..4) {
+            widgetTabRequest.intValue = tab
+        }
+        if (intent.getBooleanExtra("EXTRA_TRIGGER_IGNITE", false)) {
+            widgetIgniteRequestSignal.intValue += 1
         }
     }
 }
@@ -108,6 +123,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AlphaMasterpieceStudioApp(
     resumeTick: Int,
+    requestedTab: Int = -1,
+    igniteRequestSignal: Int = 0,
+    onConsumeTabRequest: () -> Unit = {},
     vm: HabitTrackerViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -117,6 +135,18 @@ fun AlphaMasterpieceStudioApp(
     ) {
         vm.refreshNotificationHealth(context)
     }
+
+    // 0 = Habits, 1 = Goals, 2 = Tasks, 3 = Execute Cockpit, 4 = Sanctuary
+    var currentTab by remember { mutableIntStateOf(0) }
+    var showSentinelModal by remember { mutableStateOf(false) }
+    var showBrainWidgetStudio by remember { mutableStateOf(false) }
+    var showEnvironmentStudio by remember { mutableStateOf(false) }
+    var showNotificationShieldModal by remember { mutableStateOf(false) }
+    var showAnalyticsSheet by remember { mutableStateOf(false) }
+    var showCloudVaultModal by remember { mutableStateOf(false) }
+    var showFocusTimerModal by remember { mutableStateOf(false) }
+    var showHabitDialog by remember { mutableStateOf(false) }
+    var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
     LaunchedEffect(Unit) {
         vm.initializeOrRefreshFromDisk(context)
@@ -133,8 +163,22 @@ fun AlphaMasterpieceStudioApp(
 
     LaunchedEffect(resumeTick) {
         if (resumeTick > 0) {
-            // Sync any check-offs made via home widgets or notification "✓ Done" button
             vm.initializeOrRefreshFromDisk(context)
+        }
+    }
+
+    LaunchedEffect(requestedTab) {
+        if (requestedTab in 0..4) {
+            currentTab = requestedTab
+            onConsumeTabRequest()
+        }
+    }
+
+    LaunchedEffect(igniteRequestSignal) {
+        if (igniteRequestSignal > 0) {
+            vm.initializeOrRefreshFromDisk(context)
+            currentTab = 3
+            vm.triggerRecommendedIgnition(context)
         }
     }
 
@@ -146,24 +190,11 @@ fun AlphaMasterpieceStudioApp(
         }
     }
 
-    // 0 = Habits, 1 = Goals, 2 = Tasks, 3 = Execute Cockpit, 4 = Sanctuary
-    var currentTab by remember { mutableIntStateOf(0) }
-    var showSentinelModal by remember { mutableStateOf(false) }
-    var showBrainWidgetStudio by remember { mutableStateOf(false) }
-    var showEnvironmentStudio by remember { mutableStateOf(false) }
-    var showNotificationShieldModal by remember { mutableStateOf(false) }
-    var showAnalyticsSheet by remember { mutableStateOf(false) }
-    var showCloudVaultModal by remember { mutableStateOf(false) }
-    var showFocusTimerModal by remember { mutableStateOf(false) }
-    var showHabitDialog by remember { mutableStateOf(false) }
-    var editingHabit by remember { mutableStateOf<Habit?>(null) }
-
     val pendingTopThree = vm.cachedTopThreeSlots.value.count { !it.isDone }
     val rescueAlerts = vm.cachedRescuableHabits.value.size
     val executeBadgeCount = rescueAlerts + pendingTopThree
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Living Studio Environment Backdrop (Aurora / Sky / Ocean / Solar / OLED)
         LivingEnvironmentBackground(environment = vm.studioEnvironment.value)
 
         Scaffold(
@@ -183,7 +214,7 @@ fun AlphaMasterpieceStudioApp(
                     onOpenTimer = { showFocusTimerModal = true },
                     onOpenAnalytics = { showAnalyticsSheet = true },
                     onOpenCloud = {
-                        vm.refreshNotificationHealth(context)
+                        vm.refreshBackupStatus(context)
                         showCloudVaultModal = true
                     }
                 )
@@ -201,7 +232,6 @@ fun AlphaMasterpieceStudioApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                // Live Alarm Silence Banner (Appears while an alarm is actively ringing)
                 AnimatedVisibility(
                     visible = alarmRingingNow,
                     enter = expandVertically(tween(200)) + fadeIn(tween(200)),
@@ -283,7 +313,6 @@ fun AlphaMasterpieceStudioApp(
             }
         }
 
-        // Global 2-Minute Ignition Lock-In Modal
         if (vm.ignitionState.value.isActive) {
             IgnitionLockInModal(
                 vm = vm,
