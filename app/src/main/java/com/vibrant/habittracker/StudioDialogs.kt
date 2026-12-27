@@ -48,10 +48,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -85,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.util.Locale
@@ -101,7 +105,285 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // ============================================================================
-// 1. NEW EXECUTION ENGINE MODALS (2-Min Ignition, Top-3 Picker, Obstacles, If-Then)
+// 1. STUDIO ENVIRONMENT & ALARM AUDIO CONTROL PANEL (NEW IN v10.0)
+// ============================================================================
+@Composable
+fun StudioEnvironmentAndAudioModal(
+    vm: HabitTrackerViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val currentEnv = vm.studioEnvironment.value
+    val prefs = vm.audioPrefs.value
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = AppColors.BgDeep,
+            shape = RoundedCornerShape(30.dp),
+            border = BorderStroke(1.2.dp, Color(currentEnv.orbPrimaryHex).copy(alpha = 0.7f)),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = null,
+                            tint = Color(currentEnv.orbPrimaryHex),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "STUDIO ENVIRONMENT & AUDIO",
+                                color = AppColors.TextPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = "Living atmospheres & zero-merge loud alarm controls",
+                                color = AppColors.TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.TextSecondary)
+                    }
+                }
+
+                // Living Environment Picker
+                StudioGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "LIVING STUDIO ENVIRONMENTS",
+                            color = AppColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+
+                        StudioEnvironment.entries.forEach { env ->
+                            val selected = currentEnv == env
+                            val primary = Color(env.orbPrimaryHex)
+                            val secondary = Color(env.orbSecondaryHex)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(env.topHex),
+                                                Color(env.midHex)
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = if (selected) 1.5.dp else 0.8.dp,
+                                        color = if (selected) primary else AppColors.BorderSubtle,
+                                        shape = RoundedCornerShape(15.dp)
+                                    )
+                                    .clickable { vm.setStudioEnvironment(context, env) }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(primary, secondary))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(env.emoji, fontSize = 16.sp)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = env.label,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                        Text(
+                                            text = env.description,
+                                            color = AppColors.TextSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Studio Alarm Audio & Hardware-Silence Engine Controls
+                StudioGlassCard(
+                    cornerRadius = 22.dp,
+                    accentColor = AppColors.MintGlow,
+                    accentAlpha = 0.55f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "PRO ALARM & SILENCE ENGINE",
+                                color = AppColors.MintGlow,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+
+                        AudioToggleSettingRow(
+                            title = "🔊 Loud & Clear Crystal Boost (+7 dB)",
+                            subtitle = "Amplifies imported phone tones & studio alarms cleanly",
+                            checked = prefs.loudBoostEnabled,
+                            onCheckedChange = {
+                                vm.updateAudioPrefs(context, prefs.copy(loudBoostEnabled = it))
+                            }
+                        )
+
+                        AudioToggleSettingRow(
+                            title = "🔇 Hardware-Key & Swipe Silence",
+                            subtitle = "Press Volume Up/Down, Power button, or swipe notification to stop sound",
+                            checked = prefs.silenceOnHardwareKeys,
+                            onCheckedChange = {
+                                vm.updateAudioPrefs(context, prefs.copy(silenceOnHardwareKeys = it))
+                            }
+                        )
+
+                        AudioToggleSettingRow(
+                            title = "🔥 15-Min Accountability Follow-Up",
+                            subtitle = "Re-nudges you in 15m if you haven't checked off the habit/task yet",
+                            checked = prefs.followUpNudgeEnabled,
+                            onCheckedChange = {
+                                vm.updateAudioPrefs(context, prefs.copy(followUpNudgeEnabled = it))
+                            }
+                        )
+
+                        AudioToggleSettingRow(
+                            title = "📳 Alarm Tactile Vibration",
+                            subtitle = "Rhythmic vibration paired with alarm sound (stops instantly on silence)",
+                            checked = prefs.vibrateOnAlarm,
+                            onCheckedChange = {
+                                vm.updateAudioPrefs(context, prefs.copy(vibrateOnAlarm = it))
+                            }
+                        )
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val sampleSound = vm.habits.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
+                                        ?: vm.todos.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
+                                        ?: ""
+                                    ReminderScheduler.scheduleTestNotificationInSeconds(
+                                        context = context,
+                                        seconds = 5,
+                                        customSoundUri = sampleSound
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "🔔 5s Studio Alarm armed! Test Volume/Power or Swipe to silence.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("🔔 5s Alarm Test", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = { vm.silenceActiveAlarm(context) },
+                                border = BorderStroke(1.dp, AppColors.CrimsonRose),
+                                shape = RoundedCornerShape(13.dp)
+                            ) {
+                                Text("🔇 Stop", color = AppColors.CrimsonRose, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioToggleSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .background(AppColors.BgSurface)
+            .border(0.8.dp, AppColors.BorderSubtle, RoundedCornerShape(13.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+            Text(subtitle, color = AppColors.TextSecondary, fontSize = 10.5.sp, lineHeight = 14.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+// ============================================================================
+// 2. EXECUTION ENGINE MODALS (2-Min Ignition, Top-3 Picker, Obstacles, If-Then)
 // ============================================================================
 @Composable
 fun IgnitionLockInModal(
@@ -681,7 +963,7 @@ fun AddIfThenRuleDialog(
 }
 
 // ============================================================================
-// 2. NOTIFICATION & BATTERY SHIELD DIALOG
+// 3. NOTIFICATION, BATTERY & ZERO-MERGE AUDIO SHIELD DIALOG
 // ============================================================================
 @SuppressLint("BatteryLife")
 @Composable
@@ -692,6 +974,7 @@ fun NotificationAndBatteryShieldDialog(
 ) {
     val context = LocalContext.current
     val health = vm.notificationHealth.value
+    val prefs = vm.audioPrefs.value
 
     Dialog(onDismissRequest = onDismiss) {
         StudioGlassCard(
@@ -704,7 +987,7 @@ fun NotificationAndBatteryShieldDialog(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -712,9 +995,9 @@ fun NotificationAndBatteryShieldDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🛡️ Notification Shield",
+                        text = "🛡️ Notification & Audio Shield",
                         color = AppColors.TextPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
@@ -723,10 +1006,10 @@ fun NotificationAndBatteryShieldDialog(
                 }
 
                 Text(
-                    text = "Enable all 3 shields so Android Doze and battery savers never silence your habit or mission reminders while idle.",
+                    text = "Enable all 3 shields so reminders never miss and custom phone audio plays loud, isolated (zero OS sound merging), and silences on Volume/Power/Swipe.",
                     color = AppColors.TextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
                 )
 
                 ShieldCheckItemRow(
@@ -764,7 +1047,7 @@ fun NotificationAndBatteryShieldDialog(
 
                 ShieldCheckItemRow(
                     title = "3. Unrestricted Battery",
-                    subtitle = if (health.batteryUnrestricted) "Protected from OS sleep" else "Tap Fix & allow Unrestricted",
+                    subtitle = if (health.batteryUnrestricted) "Protected from OS sleep" else "Tap Fix & select Unrestricted",
                     isOk = health.batteryUnrestricted,
                     onFix = {
                         try {
@@ -779,6 +1062,27 @@ fun NotificationAndBatteryShieldDialog(
                             }
                         }
                     }
+                )
+
+                AudioToggleSettingRow(
+                    title = "🔊 +7 dB Loudness Boost",
+                    subtitle = "Crystal-clear loudness for imported phone sounds",
+                    checked = prefs.loudBoostEnabled,
+                    onCheckedChange = { vm.updateAudioPrefs(context, prefs.copy(loudBoostEnabled = it)) }
+                )
+
+                AudioToggleSettingRow(
+                    title = "🔇 Volume / Power / Swipe Silence",
+                    subtitle = "Instantly mute alarm sound with physical keys or swipe",
+                    checked = prefs.silenceOnHardwareKeys,
+                    onCheckedChange = { vm.updateAudioPrefs(context, prefs.copy(silenceOnHardwareKeys = it)) }
+                )
+
+                AudioToggleSettingRow(
+                    title = "🔥 15m Accountability Nudge",
+                    subtitle = "Auto follow-up reminder if still not done after 15 mins",
+                    checked = prefs.followUpNudgeEnabled,
+                    onCheckedChange = { vm.updateAudioPrefs(context, prefs.copy(followUpNudgeEnabled = it)) }
                 )
 
                 Surface(
@@ -823,10 +1127,13 @@ fun NotificationAndBatteryShieldDialog(
 
                     Button(
                         onClick = {
-                            ReminderScheduler.scheduleTestNotificationInSeconds(context, 5)
+                            val sampleSound = vm.habits.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
+                                ?: vm.todos.firstOrNull { it.customSoundUri.isNotBlank() }?.customSoundUri
+                                ?: ""
+                            ReminderScheduler.scheduleTestNotificationInSeconds(context, 5, sampleSound)
                             Toast.makeText(
                                 context,
-                                "🔔 Test alarm set for 5s! Lock your screen to test.",
+                                "🔔 5s Test Alarm armed! Lock screen & press Volume/Power or swipe to silence.",
                                 Toast.LENGTH_LONG
                             ).show()
                         },
@@ -895,7 +1202,7 @@ fun ShieldCheckItemRow(
 }
 
 // ============================================================================
-// 3. CUSTOM PHONE AUDIO PICKER ROW
+// 4. PERMANENT CUSTOM PHONE AUDIO PICKER ROW
 // ============================================================================
 @Composable
 fun CustomAudioPickerRow(
@@ -911,14 +1218,9 @@ fun CustomAudioPickerRow(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    it,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
-            onSoundSelected(it.toString())
+            val cachedLocalUri = LocalMediaVault.importAudioToPrivateVault(context, it.toString())
+            onSoundSelected(cachedLocalUri)
+            Toast.makeText(context, "🎵 Saved permanently to offline Audio Vault!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -939,10 +1241,10 @@ fun CustomAudioPickerRow(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "🎵 Custom Sound Effect / Ringtone",
+                        text = "🎵 Custom Alarm Sound (Loud + Offline Vault)",
                         color = AppColors.ElectricViolet,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 11.5.sp
                     )
                     Text(
                         text = fileName,
@@ -1007,7 +1309,7 @@ fun CustomAudioPickerRow(
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.ElectricViolet),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("▶️ Test", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("▶️ Test Loud", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1015,13 +1317,13 @@ fun CustomAudioPickerRow(
 }
 
 // ============================================================================
-// 4. CREATE / EDIT HABIT (WITH 2-MIN MINI-WIN) & MEASUREMENT DIALOGS
+// 5. CREATE / EDIT HABIT (WITH INLINE NOTES + VISION PHOTO) & MEASUREMENT
 // ============================================================================
 @Composable
 fun StudioCreateOrEditHabitDialog(
     habitToEdit: Habit?,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, String, TimeOfDay, String, String, HabitType, Long, Float, String, Float, String, String) -> Unit
+    onSave: (String?, String, String, String, TimeOfDay, String, String, String, String, HabitType, Long, Float, String, Float, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf(habitToEdit?.title ?: "") }
     var emoji by remember { mutableStateOf(habitToEdit?.emoji ?: "⚡") }
@@ -1029,6 +1331,8 @@ fun StudioCreateOrEditHabitDialog(
     var timeOfDay by remember { mutableStateOf(habitToEdit?.timeOfDay ?: TimeOfDay.MORNING) }
     var cue by remember { mutableStateOf(habitToEdit?.habitStackingCue ?: "") }
     var miniVersion by remember { mutableStateOf(habitToEdit?.miniVersion ?: "") }
+    var notes by remember { mutableStateOf(habitToEdit?.notes ?: "") }
+    var photoUri by remember { mutableStateOf(habitToEdit?.photoUri ?: "") }
     var type by remember { mutableStateOf(habitToEdit?.type ?: HabitType.CHECKLIST) }
     var target by remember { mutableStateOf(habitToEdit?.targetValue?.cleanStr() ?: "1") }
     var unit by remember { mutableStateOf(habitToEdit?.unit ?: "times") }
@@ -1039,6 +1343,14 @@ fun StudioCreateOrEditHabitDialog(
 
     val context = LocalContext.current
     val colorChoices = listOf(0xFF34D399L, 0xFFA855F7L, 0xFF38BDF8L, 0xFFF97316L, 0xFFF59E0BL, 0xFFF43F5EL)
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            photoUri = LocalMediaVault.importPhotoToPrivateVault(context, it.toString())
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1068,6 +1380,54 @@ fun StudioCreateOrEditHabitDialog(
                         label = { Text("Habit Name") },
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("📝 Habit Notes / Routine Checklist") },
+                    placeholder = { Text("Visible directly on your habit card in 1 tap") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Vision Photo Picker for Habit Card
+                if (photoUri.isNotBlank()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AsyncImage(
+                            model = Uri.parse(photoUri),
+                            contentDescription = "Habit Photo Preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, AppColors.BorderHighlight, RoundedCornerShape(14.dp))
+                        )
+                        IconButton(
+                            onClick = { photoUri = "" },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.7f))
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove Photo", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, AppColors.MintGlow.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Attach Vision / Reference Photo", color = AppColors.MintGlow, fontSize = 12.sp)
+                    }
                 }
 
                 OutlinedTextField(
@@ -1197,6 +1557,8 @@ fun StudioCreateOrEditHabitDialog(
                             timeOfDay,
                             cue,
                             miniVersion,
+                            notes,
+                            photoUri,
                             type,
                             selectedColor,
                             target.toFloatOrNull() ?: 1f,
@@ -1254,19 +1616,20 @@ fun CustomMeasurementDialog(
 }
 
 // ============================================================================
-// 5. GOAL CREATION & DAILY WORK LOG DIALOGS
+// 6. GOAL CREATION (WITH VISION PHOTO) & DAILY WORK LOG DIALOGS
 // ============================================================================
 @Composable
 fun StudioCreateOrEditGoalDialog(
     goalToEdit: GoalItem?,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, String, String, String, Float, String, Long) -> Unit
+    onSave: (String?, String, String, String, String, String, String, Float, String, Long) -> Unit
 ) {
     val context = LocalContext.current
     var title by remember { mutableStateOf(goalToEdit?.title ?: "") }
     var emoji by remember { mutableStateOf(goalToEdit?.emoji ?: "🎯") }
     var category by remember { mutableStateOf(goalToEdit?.category ?: "Career") }
     var description by remember { mutableStateOf(goalToEdit?.description ?: "") }
+    var photoUri by remember { mutableStateOf(goalToEdit?.photoUri ?: "") }
     var deadlineIso by remember {
         mutableStateOf(goalToEdit?.deadlineIso ?: LocalDate.now().plusDays(30).toString())
     }
@@ -1275,6 +1638,14 @@ fun StudioCreateOrEditGoalDialog(
     var selectedColor by remember { mutableLongStateOf(goalToEdit?.colorHex ?: 0xFF38BDF8L) }
 
     val colorChoices = listOf(0xFF38BDF8L, 0xFF34D399L, 0xFFA855F7L, 0xFFF97316L, 0xFFFBBF24L, 0xFFF43F5EL)
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            photoUri = LocalMediaVault.importPhotoToPrivateVault(context, it.toString())
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1313,6 +1684,44 @@ fun StudioCreateOrEditGoalDialog(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (photoUri.isNotBlank()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AsyncImage(
+                            model = Uri.parse(photoUri),
+                            contentDescription = "Goal Vision Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, AppColors.BorderHighlight, RoundedCornerShape(14.dp))
+                        )
+                        IconButton(
+                            onClick = { photoUri = "" },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.7f))
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove Photo", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, AppColors.MintGlow.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null, tint = AppColors.MintGlow, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Attach Goal Vision Photo", color = AppColors.MintGlow, fontSize = 12.sp)
+                    }
+                }
 
                 OutlinedButton(
                     onClick = {
@@ -1385,6 +1794,7 @@ fun StudioCreateOrEditGoalDialog(
                             emoji,
                             category,
                             description,
+                            photoUri,
                             deadlineIso,
                             target.toFloatOrNull() ?: 100f,
                             unit,
@@ -1491,7 +1901,7 @@ fun LogDailyGoalWorkDialog(
 }
 
 // ============================================================================
-// 6. MISSION (TASK) WITH FIRST 60-SEC STEP, JOURNAL & KNOWLEDGE VAULT DIALOGS
+// 7. MISSION (TASK), JOURNAL & KNOWLEDGE VAULT DIALOGS
 // ============================================================================
 @Composable
 fun StudioAddOrEditTodoDialog(
@@ -1939,7 +2349,7 @@ fun StudioCreateOrEditNoteDialog(
 }
 
 // ============================================================================
-// 7. SOOTHING FOCUS STUDIO, EXECUTION ANALYTICS & ATOMIC DATA VAULT BACKUP
+// 8. SOOTHING FOCUS STUDIO, EXECUTION ANALYTICS & ATOMIC DATA VAULT BACKUP
 // ============================================================================
 @Composable
 fun FocusTimerStudioDialog(
@@ -2418,7 +2828,7 @@ fun GoogleDriveBackupVaultDialog(
                 }
 
                 Text(
-                    text = "All habits, Mini-Wins, goals, Top-3 contracts, If-Then rules, Brain Mood themes, custom sounds, tasks, and notes are atomically staged with rolling .bak recovery.",
+                    text = "All habits, notes, Mini-Wins, goals, Top-3 contracts, If-Then rules, Brain Mood themes, tasks, and journal entries are atomically staged with rolling .bak recovery.",
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -2433,7 +2843,7 @@ fun GoogleDriveBackupVaultDialog(
                 Text("Last Sync: ${vm.lastCloudBackup.value}", color = AppColors.MintGlow, fontSize = 12.sp)
 
                 OutlinedButton(
-                    onClick = { exportLauncher.launch("AlphaStudio_v9_Backup.json") },
+                    onClick = { exportLauncher.launch("AlphaStudio_v10_Backup.json") },
                     modifier = Modifier.fillMaxWidth(),
                     border = BorderStroke(1.dp, AppColors.MintGlow)
                 ) {
