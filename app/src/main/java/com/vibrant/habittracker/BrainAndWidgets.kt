@@ -23,7 +23,7 @@ import java.time.LocalTime
 import android.graphics.Color as AColor
 
 // ============================================================================
-// 1. BRAIN MOOD CALCULATOR (Tracks Habits + Tasks vs. Time of Day)
+// 1. BRAIN MOOD CALCULATOR & NEURAL TELEMETRY
 // ============================================================================
 object BrainMoodCalculator {
 
@@ -31,11 +31,13 @@ object BrainMoodCalculator {
         habits: List<Habit>,
         tasks: List<TodoTask>,
         colorPref: BrainWidgetColorPref = BrainWidgetColorPref.AUTO_DYNAMIC,
+        surfaceStyle: WidgetSurfaceStyle = WidgetSurfaceStyle.VIVID_STUDIO,
         nowTime: LocalTime = LocalTime.now(),
         today: LocalDate = LocalDate.now()
     ): BrainMoodSnapshot {
         val habitsTotal = habits.size
         val habitsDone = habits.count { it.isCompletedOn(today) }
+        val peakStreak = habits.maxOfOrNull { it.currentStreak(today) } ?: 0
 
         val todayStr = today.toString()
         val relevantTasks = tasks.filter { task ->
@@ -72,24 +74,27 @@ object BrainMoodCalculator {
             habitsTotal = habitsTotal,
             tasksDone = tasksDone,
             tasksTotal = tasksTotal,
+            peakStreak = peakStreak,
             hour = hour,
-            colorPref = colorPref
+            colorPref = colorPref,
+            surfaceStyle = surfaceStyle
         )
     }
 
     fun buildPreviewSnapshot(
         mood: BrainMoodState,
-        colorPref: BrainWidgetColorPref
+        colorPref: BrainWidgetColorPref,
+        surfaceStyle: WidgetSurfaceStyle = WidgetSurfaceStyle.VIVID_STUDIO
     ): BrainMoodSnapshot {
         return when (mood) {
             BrainMoodState.RADIANT_HAPPY ->
-                buildSnapshot(mood, 8, 8, 0, 4, 4, 4, 4, 19, colorPref)
+                buildSnapshot(mood, 8, 8, 0, 4, 4, 4, 4, 14, 19, colorPref, surfaceStyle)
             BrainMoodState.FOCUSED_GOOD ->
-                buildSnapshot(mood, 6, 8, 2, 3, 4, 3, 4, 14, colorPref)
+                buildSnapshot(mood, 6, 8, 2, 3, 4, 3, 4, 9, 14, colorPref, surfaceStyle)
             BrainMoodState.TIRED_SLIPPING ->
-                buildSnapshot(mood, 3, 8, 5, 2, 4, 1, 4, 17, colorPref)
+                buildSnapshot(mood, 3, 8, 5, 2, 4, 1, 4, 5, 17, colorPref, surfaceStyle)
             BrainMoodState.ROTTEN_SAD ->
-                buildSnapshot(mood, 1, 8, 7, 1, 4, 0, 4, 22, colorPref)
+                buildSnapshot(mood, 1, 8, 7, 1, 4, 0, 4, 2, 22, colorPref, surfaceStyle)
         }
     }
 
@@ -102,16 +107,19 @@ object BrainMoodCalculator {
         habitsTotal: Int,
         tasksDone: Int,
         tasksTotal: Int,
+        peakStreak: Int,
         hour: Int,
-        colorPref: BrainWidgetColorPref
+        colorPref: BrainWidgetColorPref,
+        surfaceStyle: WidgetSurfaceStyle
     ): BrainMoodSnapshot {
         val ratio = if (total == 0) 1f else completed.toFloat() / total.toFloat()
+        val vitalityPct = (ratio * 100f).toInt().coerceIn(0, 100)
 
         val subtitle = when {
             total == 0 -> "Add habits or missions"
-            remaining == 0 -> "All done today!"
+            remaining == 0 -> "100% Crown Day!"
             mood == BrainMoodState.ROTTEN_SAD -> "$remaining missed today"
-            else -> "$remaining left today"
+            else -> "$remaining left • 🔥${peakStreak}d"
         }
 
         val headline = when (mood) {
@@ -122,10 +130,10 @@ object BrainMoodCalculator {
             BrainMoodState.TIRED_SLIPPING ->
                 if (hour < 12) "Start your\nfirst win" else "Finish\nstrong now"
             BrainMoodState.ROTTEN_SAD ->
-                if (hour >= 21 || ratio < 0.25f) "Try again\ntomorrow" else "Save your\nday now"
+                if (hour >= 21 || ratio < 0.25f) "Rescue with\n1 Mini-Win" else "Save your\nday now"
         }
 
-        val themeColors = resolveThemeColors(mood, ratio, hour, colorPref)
+        val themeColors = resolveThemeColors(mood, ratio, hour, colorPref, surfaceStyle)
 
         return BrainMoodSnapshot(
             mood = mood,
@@ -135,6 +143,8 @@ object BrainMoodCalculator {
             habitsTotal = habitsTotal,
             tasksDone = tasksDone,
             tasksTotal = tasksTotal,
+            vitalityPercent = vitalityPct,
+            peakStreakDays = peakStreak,
             ratioText = "$completed / $total",
             subtitleText = subtitle,
             headlineText = headline,
@@ -150,13 +160,26 @@ object BrainMoodCalculator {
         mood: BrainMoodState,
         ratio: Float,
         hour: Int,
-        colorPref: BrainWidgetColorPref
+        colorPref: BrainWidgetColorPref,
+        surfaceStyle: WidgetSurfaceStyle
     ): WidgetThemeStyle {
-        val emerald = WidgetThemeStyle(0xFF065F46L, 0xFF047857L, 0xFF6EE7B7L, R.drawable.widget_brain_bg_emerald)
-        val blue = WidgetThemeStyle(0xFF1E3A8AL, 0xFF1D4ED8L, 0xFF7DD3FCL, R.drawable.widget_brain_bg_blue)
-        val purple = WidgetThemeStyle(0xFF4C1D95L, 0xFF6D28D9L, 0xFFD8B4FEL, R.drawable.widget_brain_bg_purple)
-        val amber = WidgetThemeStyle(0xFF78350FL, 0xFF92400EL, 0xFFFCD34DL, R.drawable.widget_brain_bg_amber)
-        val crimson = WidgetThemeStyle(0xFF6B1120L, 0xFF881828L, 0xFFFDA4AFL, R.drawable.widget_brain_bg_crimson)
+        val emerald = WidgetThemeStyle(0xFF065F46L, 0xFF033B2EL, 0xFF6EE7B7L, R.drawable.widget_brain_bg_emerald)
+        val blue = WidgetThemeStyle(0xFF1E3A8AL, 0xFF0A1D52L, 0xFF7DD3FCL, R.drawable.widget_brain_bg_blue)
+        val purple = WidgetThemeStyle(0xFF4C1D95L, 0xFF250B54L, 0xFFD8B4FEL, R.drawable.widget_brain_bg_purple)
+        val amber = WidgetThemeStyle(0xFF92400EL, 0xFF451A03L, 0xFFFCD34DL, R.drawable.widget_brain_bg_amber)
+        val crimson = WidgetThemeStyle(0xFF7F1D1DL, 0xFF450A0AL, 0xFFFDA4AFL, R.drawable.widget_brain_bg_crimson)
+        val obsidian = WidgetThemeStyle(0xFF0F172AL, 0xFF020408L, 0xFF38BDF8L, R.drawable.widget_brain_bg_obsidian)
+        val frosted = WidgetThemeStyle(0xFF1E293BL, 0xFF060B14L, 0xFFE2E8F0L, R.drawable.widget_brain_bg_frosted)
+
+        if (surfaceStyle == WidgetSurfaceStyle.FROSTED_GLASS && mood != BrainMoodState.ROTTEN_SAD) {
+            return frosted
+        }
+        if (surfaceStyle == WidgetSurfaceStyle.PURE_OLED && mood != BrainMoodState.ROTTEN_SAD) {
+            return obsidian
+        }
+        if (colorPref == BrainWidgetColorPref.OBSIDIAN_TITANIUM && mood != BrainMoodState.ROTTEN_SAD) {
+            return obsidian
+        }
 
         return when (mood) {
             BrainMoodState.ROTTEN_SAD -> crimson
@@ -165,11 +188,13 @@ object BrainMoodCalculator {
                 BrainWidgetColorPref.EMERALD_GREEN -> emerald
                 BrainWidgetColorPref.COSMIC_PURPLE -> purple
                 BrainWidgetColorPref.SAPPHIRE_BLUE -> blue
+                BrainWidgetColorPref.OBSIDIAN_TITANIUM -> obsidian
                 BrainWidgetColorPref.AUTO_DYNAMIC -> if (ratio >= 0.68f) purple else blue
             }
             BrainMoodState.RADIANT_HAPPY -> when (colorPref) {
                 BrainWidgetColorPref.SAPPHIRE_BLUE -> blue
                 BrainWidgetColorPref.COSMIC_PURPLE -> purple
+                BrainWidgetColorPref.OBSIDIAN_TITANIUM -> obsidian
                 BrainWidgetColorPref.EMERALD_GREEN,
                 BrainWidgetColorPref.AUTO_DYNAMIC -> emerald
             }
@@ -185,75 +210,141 @@ object BrainMoodCalculator {
 }
 
 // ============================================================================
-// 2. HIGH-PROFILE STUDIO 3D BRAIN BITMAP RENDERER (For Home Screen Widget)
+// 2. 512px HD STUDIO BRAIN RENDERER & FUTURISTIC PROGRESS BAR BITMAP GENERATOR
 // ============================================================================
 object BrainCharacterRenderer {
 
-    fun renderBrainBitmap(mood: BrainMoodState, sizePx: Int = 384): Bitmap {
+    fun renderHudProgressBarBitmap(
+        fraction: Float,
+        startColor: Int,
+        endColor: Int,
+        widthPx: Int = 520,
+        heightPx: Int = 22
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val radius = heightPx / 2f
+
+        // Recessed dark glass track
+        p.style = Paint.Style.FILL
+        p.color = 0x45000000
+        canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radius, radius, p)
+
+        // Subtle track top hairline
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.6f
+        p.color = 0x33FFFFFF
+        canvas.drawRoundRect(RectF(1f, 1f, widthPx - 1f, heightPx - 1f), radius, radius, p)
+
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (clamped > 0.01f) {
+            val fillW = (widthPx * clamped).coerceAtLeast(heightPx.toFloat())
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(
+                0f, 0f, fillW, 0f,
+                intArrayOf(startColor, endColor),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(RectF(0f, 0f, fillW, heightPx.toFloat()), radius, radius, p)
+            p.shader = null
+
+            // Specular highlight along top of filled bar
+            p.color = 0x66FFFFFF
+            canvas.drawRoundRect(
+                RectF(radius * 0.4f, 2.5f, fillW - radius * 0.4f, heightPx * 0.42f),
+                radius * 0.5f,
+                radius * 0.5f,
+                p
+            )
+
+            // Glowing tip flare
+            val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AColor.WHITE
+                alpha = 220
+                maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawCircle(fillW - radius * 0.65f, radius, radius * 0.45f, tipPaint)
+        }
+        return bmp
+    }
+
+    fun renderBrainBitmap(mood: BrainMoodState, sizePx: Int = 512): Bitmap {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = sizePx.toFloat()
         val h = sizePx.toFloat()
         val cx = w * 0.50f
-        val cy = h * 0.49f
+        val cy = h * 0.48f
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val pal = paletteFor(mood)
 
-        // 1. Soft Studio Backlight Halo / Atmospheric Gloom
+        // 1. Volumetric Neural Chamber Backlight Aura + Orbiting Energy Ring
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             shader = RadialGradient(
                 cx,
                 cy * 0.96f,
-                w * 0.48f,
+                w * 0.49f,
                 intArrayOf(pal.haloCore, pal.haloMid, 0x00000000),
-                floatArrayOf(0f, 0.55f, 1f),
+                floatArrayOf(0f, 0.54f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawCircle(cx, cy * 0.96f, w * 0.48f, haloPaint)
+        canvas.drawCircle(cx, cy * 0.96f, w * 0.49f, haloPaint)
 
-        // 2. Sculpted Character Neck & Collar with Cast Ambient Shadow
+        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = w * 0.008f
+                color = pal.synapseColor
+                alpha = 125
+                maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawOval(RectF(cx - w * 0.44f, cy - h * 0.40f, cx + w * 0.44f, cy + h * 0.36f), ringPaint)
+        }
+
+        // 2. Sculpted Character Stem / Collar with Ambient Occlusion Shadow
         val neckPath = Path().apply {
-            moveTo(cx - w * 0.135f, cy + h * 0.23f)
+            moveTo(cx - w * 0.132f, cy + h * 0.23f)
             cubicTo(
-                cx - w * 0.13f, cy + h * 0.36f,
-                cx - w * 0.19f, cy + h * 0.43f,
-                cx - w * 0.25f, h * 0.99f
+                cx - w * 0.128f, cy + h * 0.36f,
+                cx - w * 0.19f, cy + h * 0.44f,
+                cx - w * 0.255f, h * 0.99f
             )
-            lineTo(cx + w * 0.25f, h * 0.99f)
+            lineTo(cx + w * 0.255f, h * 0.99f)
             cubicTo(
-                cx + w * 0.19f, cy + h * 0.43f,
-                cx + w * 0.13f, cy + h * 0.36f,
-                cx + w * 0.135f, cy + h * 0.23f
+                cx + w * 0.19f, cy + h * 0.44f,
+                cx + w * 0.128f, cy + h * 0.36f,
+                cx + w * 0.132f, cy + h * 0.23f
             )
             close()
         }
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(
-            cx - w * 0.16f, cy + h * 0.26f,
+            cx - w * 0.16f, cy + h * 0.25f,
             cx + w * 0.18f, h,
             intArrayOf(pal.deepShadow, pal.neckMid, pal.neckHighlight),
-            floatArrayOf(0f, 0.45f, 1f),
+            floatArrayOf(0f, 0.44f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(neckPath, p)
         p.shader = null
 
-        // Cast shadow from brain overhang onto neck
         val neckShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.deepShadow
-            alpha = 150
-            maskFilter = BlurMaskFilter((w * 0.03f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            alpha = 165
+            maskFilter = BlurMaskFilter((w * 0.032f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawOval(
-            RectF(cx - w * 0.16f, cy + h * 0.22f, cx + w * 0.16f, cy + h * 0.35f),
+            RectF(cx - w * 0.16f, cy + h * 0.22f, cx + w * 0.16f, cy + h * 0.36f),
             neckShadowPaint
         )
 
         p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.017f
+        p.strokeWidth = w * 0.015f
         p.color = pal.outline
         p.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(neckPath, p)
@@ -261,80 +352,77 @@ object BrainCharacterRenderer {
         // 3. Sculpted Dual-Hemisphere 3D Organic Brain Silhouette
         val brainSilhouette = buildBrainSilhouettePath(cx, cy, w, h)
 
-        // Soft Drop Shadow Behind Brain Volume
         val dropShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x70000000
+            color = 0x7A000000
             maskFilter = BlurMaskFilter((w * 0.038f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.save()
-        canvas.translate(0f, h * 0.025f)
+        canvas.translate(0f, h * 0.024f)
         canvas.drawPath(brainSilhouette, dropShadowPaint)
         canvas.restore()
 
-        // Base 3D Subsurface-Scattering Fill (Key-lit top-left, deep shadowed bottom-right)
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(
-            cx - w * 0.12f,
-            cy - h * 0.18f,
-            w * 0.62f,
+            cx - w * 0.13f,
+            cy - h * 0.19f,
+            w * 0.64f,
             intArrayOf(pal.specularTop, pal.highlight, pal.midTone, pal.shadowTone, pal.deepShadow),
-            floatArrayOf(0f, 0.24f, 0.56f, 0.84f, 1f),
+            floatArrayOf(0f, 0.22f, 0.54f, 0.84f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(brainSilhouette, p)
         p.shader = null
 
-        // 4. Sculpted 3D Tubular Cortical Gyri & Sulci (Clipped inside Silhouette)
+        // 4. Sculpted 3D Tubular Cortical Gyri, Subsurface Glow & Neural Synapses
         canvas.save()
         canvas.clipPath(brainSilhouette)
 
-        // Subtle warm subsurface bounce along bottom contour
         val bouncePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
-                cx, cy + h * 0.26f, w * 0.38f,
+                cx, cy + h * 0.27f, w * 0.40f,
                 intArrayOf(pal.bounceLight, 0x00000000),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawCircle(cx, cy + h * 0.26f, w * 0.38f, bouncePaint)
+        canvas.drawCircle(cx, cy + h * 0.27f, w * 0.40f, bouncePaint)
 
-        // Draw sculpted 3D tubular brain folds (gyri)
         drawSculptedCorticalFolds(canvas, cx, cy, w, h, pal, mood)
 
-        // Subtle organic mottling / decay creases when Rotten
-        if (mood == BrainMoodState.ROTTEN_SAD) {
-            val decayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x424E5438
-                maskFilter = BlurMaskFilter((w * 0.032f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.drawCircle(cx - w * 0.25f, cy - h * 0.17f, w * 0.08f, decayPaint)
-            canvas.drawCircle(cx + w * 0.28f, cy + h * 0.10f, w * 0.09f, decayPaint)
-            canvas.drawCircle(cx + w * 0.18f, cy - h * 0.22f, w * 0.06f, decayPaint)
+        if (mood == BrainMoodState.RADIANT_HAPPY || mood == BrainMoodState.FOCUSED_GOOD) {
+            drawStaticNeuralSynapses(canvas, cx, cy, w, h, pal.synapseColor)
         }
 
-        // Studio Specular Rim-Light along Upper-Left & Upper-Right Hemispheres
+        if (mood == BrainMoodState.ROTTEN_SAD) {
+            val decayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x484E5438
+                maskFilter = BlurMaskFilter((w * 0.034f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawCircle(cx - w * 0.25f, cy - h * 0.17f, w * 0.085f, decayPaint)
+            canvas.drawCircle(cx + w * 0.28f, cy + h * 0.10f, w * 0.095f, decayPaint)
+            canvas.drawCircle(cx + w * 0.18f, cy - h * 0.22f, w * 0.065f, decayPaint)
+        }
+
         val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeWidth = w * 0.022f
-            color = if (mood == BrainMoodState.ROTTEN_SAD) 0x36FFF8E7 else 0x7AFFFFFF
-            maskFilter = BlurMaskFilter((w * 0.015f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            color = if (mood == BrainMoodState.ROTTEN_SAD) 0x38FFF8E7 else 0x8AFFFFFF
+            maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawArc(
             RectF(cx - w * 0.36f, cy - h * 0.32f, cx - w * 0.03f, cy - h * 0.02f),
-            190f, 108f, false, rimPaint
+            190f, 110f, false, rimPaint
         )
         canvas.drawArc(
             RectF(cx + w * 0.03f, cy - h * 0.32f, cx + w * 0.36f, cy - h * 0.02f),
-            245f, 102f, false, rimPaint
+            244f, 104f, false, rimPaint
         )
 
         canvas.restore()
 
-        // Clean Studio Contour Stroke
         p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.018f
+        p.strokeWidth = w * 0.016f
         p.color = pal.outline
         p.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(brainSilhouette, p)
@@ -345,52 +433,62 @@ object BrainCharacterRenderer {
         return bitmap
     }
 
+    private fun drawStaticNeuralSynapses(c: Canvas, cx: Float, cy: Float, w: Float, h: Float, color: Int) {
+        val glowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.010f
+            strokeCap = Paint.Cap.ROUND
+            this.color = color
+            alpha = 180
+            maskFilter = BlurMaskFilter((w * 0.012f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        val crispLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w * 0.0045f
+            strokeCap = Paint.Cap.ROUND
+            this.color = AColor.WHITE
+            alpha = 210
+        }
+        val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            this.color = AColor.WHITE
+            maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+
+        val leftArc = Path().apply {
+            moveTo(cx - w * 0.28f, cy - h * 0.21f)
+            quadTo(cx - w * 0.16f, cy - h * 0.27f, cx - w * 0.07f, cy - h * 0.17f)
+        }
+        val rightArc = Path().apply {
+            moveTo(cx + w * 0.28f, cy - h * 0.21f)
+            quadTo(cx + w * 0.16f, cy - h * 0.27f, cx + w * 0.07f, cy - h * 0.17f)
+        }
+
+        c.drawPath(leftArc, glowLine)
+        c.drawPath(rightArc, glowLine)
+        c.drawPath(leftArc, crispLine)
+        c.drawPath(rightArc, crispLine)
+
+        listOf(
+            cx - w * 0.28f to cy - h * 0.21f,
+            cx - w * 0.07f to cy - h * 0.17f,
+            cx + w * 0.28f to cy - h * 0.21f,
+            cx + w * 0.07f to cy - h * 0.17f
+        ).forEach { (nx, ny) ->
+            c.drawCircle(nx, ny, w * 0.016f, nodePaint)
+        }
+    }
+
     private fun buildBrainSilhouettePath(cx: Float, cy: Float, w: Float, h: Float): Path {
         return Path().apply {
-            // Top center longitudinal fissure dip
             moveTo(cx, cy - h * 0.26f)
-            // Right frontal & upper parietal dome
-            cubicTo(
-                cx + w * 0.07f, cy - h * 0.38f,
-                cx + w * 0.28f, cy - h * 0.37f,
-                cx + w * 0.34f, cy - h * 0.20f
-            )
-            // Right temporal lobe bulge
-            cubicTo(
-                cx + w * 0.46f, cy - h * 0.14f,
-                cx + w * 0.47f, cy + h * 0.08f,
-                cx + w * 0.36f, cy + h * 0.16f
-            )
-            // Right lower cheek / cerebellum tuck
-            cubicTo(
-                cx + w * 0.35f, cy + h * 0.28f,
-                cx + w * 0.22f, cy + h * 0.33f,
-                cx + w * 0.11f, cy + h * 0.29f
-            )
-            // Chin base curve
-            cubicTo(
-                cx + w * 0.04f, cy + h * 0.33f,
-                cx - w * 0.04f, cy + h * 0.33f,
-                cx - w * 0.11f, cy + h * 0.29f
-            )
-            // Left lower cheek / cerebellum tuck
-            cubicTo(
-                cx - w * 0.22f, cy + h * 0.33f,
-                cx - w * 0.35f, cy + h * 0.28f,
-                cx - w * 0.36f, cy + h * 0.16f
-            )
-            // Left temporal lobe bulge
-            cubicTo(
-                cx - w * 0.47f, cy + h * 0.08f,
-                cx - w * 0.46f, cy - h * 0.14f,
-                cx - w * 0.34f, cy - h * 0.20f
-            )
-            // Left frontal & upper parietal dome back to center dip
-            cubicTo(
-                cx - w * 0.28f, cy - h * 0.37f,
-                cx - w * 0.07f, cy - h * 0.38f,
-                cx, cy - h * 0.26f
-            )
+            cubicTo(cx + w * 0.07f, cy - h * 0.385f, cx + w * 0.285f, cy - h * 0.375f, cx + w * 0.345f, cy - h * 0.20f)
+            cubicTo(cx + w * 0.465f, cy - h * 0.14f, cx + w * 0.475f, cy + h * 0.08f, cx + w * 0.365f, cy + h * 0.165f)
+            cubicTo(cx + w * 0.355f, cy + h * 0.285f, cx + w * 0.22f, cy + h * 0.335f, cx + w * 0.11f, cy + h * 0.295f)
+            cubicTo(cx + w * 0.04f, cy + h * 0.335f, cx - w * 0.04f, cy + h * 0.335f, cx - w * 0.11f, cy + h * 0.295f)
+            cubicTo(cx - w * 0.22f, cy + h * 0.335f, cx - w * 0.355f, cy + h * 0.285f, cx - w * 0.365f, cy + h * 0.165f)
+            cubicTo(cx - w * 0.475f, cy + h * 0.08f, cx - w * 0.465f, cy - h * 0.14f, cx - w * 0.345f, cy - h * 0.20f)
+            cubicTo(cx - w * 0.285f, cy - h * 0.375f, cx - w * 0.07f, cy - h * 0.385f, cx, cy - h * 0.26f)
             close()
         }
     }
@@ -405,88 +503,74 @@ object BrainCharacterRenderer {
         mood: BrainMoodState
     ) {
         val folds = listOf(
-            // Center fissure
             Path().apply {
                 moveTo(cx, cy - h * 0.28f)
                 cubicTo(cx - w * 0.015f, cy - h * 0.20f, cx + w * 0.015f, cy - h * 0.15f, cx, cy - h * 0.09f)
             },
-            // Left upper S-fold
             Path().apply {
                 moveTo(cx - w * 0.28f, cy - h * 0.23f)
                 cubicTo(cx - w * 0.19f, cy - h * 0.29f, cx - w * 0.14f, cy - h * 0.14f, cx - w * 0.06f, cy - h * 0.19f)
             },
-            // Right upper S-fold
             Path().apply {
                 moveTo(cx + w * 0.28f, cy - h * 0.23f)
                 cubicTo(cx + w * 0.19f, cy - h * 0.29f, cx + w * 0.14f, cy - h * 0.14f, cx + w * 0.06f, cy - h * 0.19f)
             },
-            // Left temporal curl
             Path().apply {
                 moveTo(cx - w * 0.41f, cy - h * 0.08f)
                 cubicTo(cx - w * 0.30f, cy - h * 0.12f, cx - w * 0.28f, cy + h * 0.02f, cx - w * 0.37f, cy + h * 0.09f)
             },
-            // Right temporal curl
             Path().apply {
                 moveTo(cx + w * 0.41f, cy - h * 0.08f)
                 cubicTo(cx + w * 0.30f, cy - h * 0.12f, cx + w * 0.28f, cy + h * 0.02f, cx + w * 0.37f, cy + h * 0.09f)
             },
-            // Left lower cheek fold
             Path().apply {
                 moveTo(cx - w * 0.31f, cy + h * 0.20f)
                 quadTo(cx - w * 0.22f, cy + h * 0.16f, cx - w * 0.17f, cy + h * 0.26f)
             },
-            // Right lower cheek fold
             Path().apply {
                 moveTo(cx + w * 0.31f, cy + h * 0.20f)
                 quadTo(cx + w * 0.22f, cy + h * 0.16f, cx + w * 0.17f, cy + h * 0.26f)
             },
-            // Top-left parietal notch
             Path().apply {
                 moveTo(cx - w * 0.17f, cy - h * 0.33f)
                 quadTo(cx - w * 0.14f, cy - h * 0.26f, cx - w * 0.22f, cy - h * 0.25f)
             },
-            // Top-right parietal notch
             Path().apply {
                 moveTo(cx + w * 0.17f, cy - h * 0.33f)
                 quadTo(cx + w * 0.14f, cy - h * 0.26f, cx + w * 0.22f, cy - h * 0.25f)
             }
         )
 
-        // Pass 1: Soft recessed crevice shadow (Ambient Occlusion)
         val aoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeWidth = w * 0.036f
             color = pal.deepShadow
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 160 else 110
+            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 165 else 115
             maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        // Pass 2: Raised glossy ridge highlight offset top-left
         val ridgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = w * 0.020f
+            strokeWidth = w * 0.021f
             color = pal.specularTop
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 80 else 145
+            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 82 else 155
             maskFilter = BlurMaskFilter((w * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        // Pass 3: Crisp sulcus crease line
         val creasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = w * 0.012f
+            strokeWidth = w * 0.011f
             color = pal.outline
-            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 185 else 130
+            alpha = if (mood == BrainMoodState.ROTTEN_SAD) 185 else 135
         }
 
         for (fold in folds) {
             c.drawPath(fold, aoPaint)
-
             c.save()
             c.translate(-w * 0.010f, -h * 0.012f)
             c.drawPath(fold, ridgePaint)
             c.restore()
-
             c.drawPath(fold, creasePaint)
         }
     }
@@ -507,7 +591,6 @@ object BrainCharacterRenderer {
 
         when (mood) {
             BrainMoodState.RADIANT_HAPPY -> {
-                // Soft blurred translucent blush cheeks
                 val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = 0x77FF3E81
                     maskFilter = BlurMaskFilter((w * 0.028f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
@@ -515,10 +598,9 @@ object BrainCharacterRenderer {
                 c.drawOval(RectF(leftX - w * 0.11f, eyeY + h * 0.055f, leftX + w * 0.03f, eyeY + h * 0.14f), blushPaint)
                 c.drawOval(RectF(rightX - w * 0.03f, eyeY + h * 0.055f, rightX + w * 0.11f, eyeY + h * 0.14f), blushPaint)
 
-                drawStudioIrisEye(c, leftX, eyeY, w * 0.076f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
-                drawStudioIrisEye(c, rightX, eyeY, w * 0.076f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
+                drawStudioIrisEye(c, leftX, eyeY, w * 0.078f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
+                drawStudioIrisEye(c, rightX, eyeY, w * 0.078f, pal.outline, 0xFF38BDF8.toInt(), 0xFF0F172A.toInt(), isSparkling = true)
 
-                // Sculpted joyful open smile with depth
                 val smilePath = Path().apply {
                     moveTo(cx - w * 0.115f, cy + h * 0.135f)
                     cubicTo(cx - w * 0.06f, cy + h * 0.155f, cx + w * 0.06f, cy + h * 0.155f, cx + w * 0.115f, cy + h * 0.135f)
@@ -542,10 +624,9 @@ object BrainCharacterRenderer {
                 p.strokeWidth = w * 0.015f
                 c.drawPath(smilePath, p)
 
-                // Golden & Emerald Studio Sparkles
-                drawGlowStar(c, cx - w * 0.37f, cy - h * 0.28f, w * 0.062f, 0xFFFDE047.toInt())
-                drawGlowStar(c, cx + w * 0.38f, cy - h * 0.24f, w * 0.050f, AColor.WHITE)
-                drawGlowStar(c, cx + w * 0.40f, cy + h * 0.21f, w * 0.042f, 0xFF34D399.toInt())
+                drawGlowStar(c, cx - w * 0.37f, cy - h * 0.28f, w * 0.064f, 0xFFFDE047.toInt())
+                drawGlowStar(c, cx + w * 0.38f, cy - h * 0.24f, w * 0.052f, AColor.WHITE)
+                drawGlowStar(c, cx + w * 0.40f, cy + h * 0.21f, w * 0.044f, 0xFF34D399.toInt())
             }
 
             BrainMoodState.FOCUSED_GOOD -> {
@@ -556,10 +637,9 @@ object BrainCharacterRenderer {
                 c.drawOval(RectF(leftX - w * 0.10f, eyeY + h * 0.06f, leftX + w * 0.02f, eyeY + h * 0.13f), blushPaint)
                 c.drawOval(RectF(rightX - w * 0.02f, eyeY + h * 0.06f, rightX + w * 0.10f, eyeY + h * 0.13f), blushPaint)
 
-                drawStudioIrisEye(c, leftX, eyeY, w * 0.070f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
-                drawStudioIrisEye(c, rightX, eyeY, w * 0.070f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
+                drawStudioIrisEye(c, leftX, eyeY, w * 0.072f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
+                drawStudioIrisEye(c, rightX, eyeY, w * 0.072f, pal.outline, 0xFF6366F1.toInt(), 0xFF1E1B4B.toInt(), isSparkling = false)
 
-                // Confident sculpted eyebrows
                 p.style = Paint.Style.STROKE
                 p.color = pal.outline
                 p.strokeWidth = w * 0.020f
@@ -567,16 +647,13 @@ object BrainCharacterRenderer {
                 c.drawArc(RectF(leftX - w * 0.075f, eyeY - h * 0.125f, leftX + w * 0.075f, eyeY - h * 0.045f), 200f, 140f, false, p)
                 c.drawArc(RectF(rightX - w * 0.075f, eyeY - h * 0.125f, rightX + w * 0.075f, eyeY - h * 0.045f), 200f, 140f, false, p)
 
-                // Confident grin
                 val grin = Path().apply {
                     moveTo(cx - w * 0.095f, cy + h * 0.155f)
                     quadTo(cx, cy + h * 0.235f, cx + w * 0.095f, cy + h * 0.155f)
                 }
-                p.strokeWidth = w * 0.020f
                 c.drawPath(grin, p)
 
-                // Electric Cyan Synapse Bolt Spark
-                drawGlowStar(c, cx + w * 0.36f, cy - h * 0.27f, w * 0.046f, 0xFF38BDF8.toInt())
+                drawGlowStar(c, cx + w * 0.36f, cy - h * 0.27f, w * 0.048f, 0xFF38BDF8.toInt())
             }
 
             BrainMoodState.TIRED_SLIPPING -> {
@@ -604,12 +681,10 @@ object BrainCharacterRenderer {
                 }
                 c.drawPath(mouth, p)
 
-                // Glossy 3D sweat drop
                 drawGlossySweatDrop(c, cx + w * 0.30f, cy - h * 0.18f, w * 0.055f, pal.outline)
             }
 
             BrainMoodState.ROTTEN_SAD -> {
-                // Deep bruised plum-brown sunken eye sockets & heavy bags
                 val socketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = 0xAA4D2936.toInt()
                     maskFilter = BlurMaskFilter((w * 0.028f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
@@ -617,21 +692,17 @@ object BrainCharacterRenderer {
                 c.drawOval(RectF(leftX - w * 0.125f, eyeY - h * 0.02f, leftX + w * 0.11f, eyeY + h * 0.145f), socketPaint)
                 c.drawOval(RectF(rightX - w * 0.11f, eyeY - h * 0.02f, rightX + w * 0.125f, eyeY + h * 0.145f), socketPaint)
 
-                // Sculpted double under-eye crease folds
                 p.style = Paint.Style.STROKE
                 p.color = pal.outline
                 p.alpha = 185
                 p.strokeWidth = w * 0.012f
                 p.strokeCap = Paint.Cap.ROUND
                 c.drawArc(RectF(leftX - w * 0.105f, eyeY + h * 0.02f, leftX + w * 0.09f, eyeY + h * 0.115f), 14f, 152f, false, p)
-                c.drawArc(RectF(leftX - w * 0.085f, eyeY + h * 0.055f, leftX + w * 0.07f, eyeY + h * 0.135f), 20f, 140f, false, p)
                 c.drawArc(RectF(rightX - w * 0.09f, eyeY + h * 0.02f, rightX + w * 0.105f, eyeY + h * 0.115f), 14f, 152f, false, p)
-                c.drawArc(RectF(rightX - w * 0.07f, eyeY + h * 0.055f, rightX + w * 0.085f, eyeY + h * 0.135f), 20f, 140f, false, p)
 
                 drawStudioHeavyEye(c, leftX, eyeY + h * 0.012f, w * 0.098f, h * 0.062f, pal.midTone, pal.shadowTone, pal.outline, isRotten = true)
                 drawStudioHeavyEye(c, rightX, eyeY + h * 0.012f, w * 0.098f, h * 0.062f, pal.midTone, pal.shadowTone, pal.outline, isRotten = true)
 
-                // Deep exhausted downturned frown + chin crease
                 p.alpha = 255
                 p.strokeWidth = w * 0.022f
                 val frown = Path().apply {
@@ -639,10 +710,6 @@ object BrainCharacterRenderer {
                     cubicTo(cx - w * 0.045f, cy + h * 0.145f, cx + w * 0.045f, cy + h * 0.145f, cx + w * 0.115f, cy + h * 0.215f)
                 }
                 c.drawPath(frown, p)
-
-                p.alpha = 150
-                p.strokeWidth = w * 0.012f
-                c.drawArc(RectF(cx - w * 0.058f, cy + h * 0.205f, cx + w * 0.058f, cy + h * 0.248f), 205f, 130f, false, p)
             }
         }
     }
@@ -658,8 +725,6 @@ object BrainCharacterRenderer {
         isSparkling: Boolean
     ) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        // 1. 3D Spherical Sclera with rim AO
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(
             x - r * 0.2f, y - r * 0.2f, r * 1.1f,
@@ -669,7 +734,6 @@ object BrainCharacterRenderer {
         )
         c.drawCircle(x, y, r, p)
 
-        // 2. Luminous Radial Iris
         p.shader = RadialGradient(
             x, y + r * 0.18f, r * 0.78f,
             intArrayOf(irisColor, irisDark, 0xFF0A0D18.toInt()),
@@ -679,18 +743,15 @@ object BrainCharacterRenderer {
         c.drawCircle(x, y, r * 0.74f, p)
         p.shader = null
 
-        // 3. Deep Pupil
         p.color = 0xFF090B12.toInt()
         c.drawCircle(x, y, r * 0.44f, p)
 
-        // 4. Dual Studio Softbox Catchlights
         p.color = AColor.WHITE
         c.drawOval(RectF(x - r * 0.50f, y - r * 0.52f, x - r * 0.04f, y - r * 0.12f), p)
         if (isSparkling) {
             c.drawCircle(x + r * 0.26f, y + r * 0.26f, r * 0.16f, p)
         }
 
-        // 5. Crisp Eyelash Rim
         p.style = Paint.Style.STROKE
         p.color = outlineColor
         p.strokeWidth = r * 0.20f
@@ -711,7 +772,6 @@ object BrainCharacterRenderer {
         val eyeRect = RectF(x - rx, y - ry, x + rx, y + ry)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Sclera with subtle bloodshot tint when Rotten
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(
             x, y, rx * 1.05f,
@@ -725,7 +785,6 @@ object BrainCharacterRenderer {
         c.drawOval(eyeRect, p)
         p.shader = null
 
-        // Tired iris + half-covered pupil
         p.color = if (isRotten) 0xFF453A36.toInt() else 0xFF3F3D56.toInt()
         c.drawCircle(x, y + ry * 0.14f, ry * 0.62f, p)
         p.color = 0xFF141012.toInt()
@@ -733,7 +792,6 @@ object BrainCharacterRenderer {
         p.color = 0xBBFFFFFF.toInt()
         c.drawCircle(x - ry * 0.18f, y + ry * 0.04f, ry * 0.15f, p)
 
-        // Heavy upper eyelid with thickness + cast shadow onto sclera
         val lidCutY = if (isRotten) y + ry * 0.12f else y - ry * 0.10f
         val lidPath = Path().apply {
             addArc(eyeRect, 180f, 180f)
@@ -786,10 +844,10 @@ object BrainCharacterRenderer {
     private fun drawGlowStar(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            alpha = 140
-            maskFilter = BlurMaskFilter((r * 0.6f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            alpha = 150
+            maskFilter = BlurMaskFilter((r * 0.65f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        c.drawCircle(cx, cy, r * 0.68f, glow)
+        c.drawCircle(cx, cy, r * 0.72f, glow)
 
         val star = Path().apply {
             moveTo(cx, cy - r)
@@ -808,17 +866,18 @@ object BrainCharacterRenderer {
 
     private fun paletteFor(mood: BrainMoodState): BrainStudioPalette = when (mood) {
         BrainMoodState.RADIANT_HAPPY -> BrainStudioPalette(
-            specularTop = 0xFFFFE4EE.toInt(),
-            highlight = 0xFFFFAEC9.toInt(),
-            midTone = 0xFFFF6E9F.toInt(),
-            shadowTone = 0xFFC83467.toInt(),
-            deepShadow = 0xFF6B1435.toInt(),
-            outline = 0xFF3B0A1F.toInt(),
+            specularTop = 0xFFFFE5F0.toInt(),
+            highlight = 0xFFFFAFCB.toInt(),
+            midTone = 0xFFFF6D9E.toInt(),
+            shadowTone = 0xFFC53266.toInt(),
+            deepShadow = 0xFF6A1436.toInt(),
+            outline = 0xFF390A1E.toInt(),
             neckHighlight = 0xFFFFD8E6.toInt(),
-            neckMid = 0xFFE37EA2.toInt(),
-            bounceLight = 0x55FDE047,
-            haloCore = 0x77FDE047,
-            haloMid = 0x3334D399
+            neckMid = 0xFFE07EA1.toInt(),
+            bounceLight = 0x66FDE047,
+            haloCore = 0x80FDE047,
+            haloMid = 0x3834D399,
+            synapseColor = 0xFF6EE7B7.toInt()
         )
         BrainMoodState.FOCUSED_GOOD -> BrainStudioPalette(
             specularTop = 0xFFFCE7F3.toInt(),
@@ -829,9 +888,10 @@ object BrainCharacterRenderer {
             outline = 0xFF360B22.toInt(),
             neckHighlight = 0xFFF5C7DB.toInt(),
             neckMid = 0xFFB85C85.toInt(),
-            bounceLight = 0x4D38BDF8,
-            haloCore = 0x6638BDF8,
-            haloMid = 0x26A855F7
+            bounceLight = 0x5538BDF8,
+            haloCore = 0x7038BDF8,
+            haloMid = 0x2EA855F7,
+            synapseColor = 0xFF38BDF8.toInt()
         )
         BrainMoodState.TIRED_SLIPPING -> BrainStudioPalette(
             specularTop = 0xFFEFE6EA.toInt(),
@@ -842,9 +902,10 @@ object BrainCharacterRenderer {
             outline = 0xFF261A1F.toInt(),
             neckHighlight = 0xFFD8C8CE.toInt(),
             neckMid = 0xFF8B737D.toInt(),
-            bounceLight = 0x33FBBF24,
-            haloCore = 0x44F59E0B,
-            haloMid = 0x1A78350F
+            bounceLight = 0x38FBBF24,
+            haloCore = 0x4CF59E0B,
+            haloMid = 0x1E78350F,
+            synapseColor = 0xFFFBBF24.toInt()
         )
         BrainMoodState.ROTTEN_SAD -> BrainStudioPalette(
             specularTop = 0xFFE6E0D5.toInt(),
@@ -855,9 +916,10 @@ object BrainCharacterRenderer {
             outline = 0xFF1F1A17.toInt(),
             neckHighlight = 0xFFCFC7BA.toInt(),
             neckMid = 0xFF776E63.toInt(),
-            bounceLight = 0x33F43F5E,
-            haloCore = 0x4D9F1239,
-            haloMid = 0x1A4C0519
+            bounceLight = 0x38F43F5E,
+            haloCore = 0x559F1239,
+            haloMid = 0x1E4C0519,
+            synapseColor = 0xFFF43F5E.toInt()
         )
     }
 
@@ -872,17 +934,121 @@ object BrainCharacterRenderer {
         val neckMid: Int,
         val bounceLight: Int,
         val haloCore: Int,
-        val haloMid: Int
+        val haloMid: Int,
+        val synapseColor: Int
     )
 }
 
 // ============================================================================
-// 3. HOME SCREEN WIDGET 1: REACTIVE BRAIN MOOD WIDGET
+// 3. 1-TAP PIN TO HOME SCREEN HELPER & SHARED WIDGET UTILITIES
+// ============================================================================
+object ProWidgetPinHelper {
+
+    const val ACTION_WIDGET_REFRESH = "com.vibrant.habittracker.ACTION_WIDGET_REFRESH"
+    const val ACTION_WIDGET_SILENCE = "com.vibrant.habittracker.ACTION_WIDGET_SILENCE"
+
+    fun requestPinWidget(context: Context, providerClass: Class<out AppWidgetProvider>, label: String) {
+        try {
+            val manager = AppWidgetManager.getInstance(context)
+            if (manager.isRequestPinAppWidgetSupported) {
+                val component = ComponentName(context, providerClass)
+                val requested = manager.requestPinAppWidget(component, null, null)
+                if (requested) {
+                    Toast.makeText(context, "✨ Tap 'Add' to pin $label to your Home Screen!", Toast.LENGTH_LONG).show()
+                    return
+                }
+            }
+            Toast.makeText(
+                context,
+                "Long-press your Home Screen → Widgets → $label",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(
+                context,
+                "Long-press your Home Screen → Widgets → $label",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun updateAllAppWidgets(context: Context) {
+        HabitWidgetProvider.updateAllWidgets(context)
+        TaskWidgetProvider.updateAllTaskWidgets(context)
+        BrainMoodWidgetProvider.updateAllBrainWidgets(context)
+    }
+
+    fun cardBackgroundFor(style: WidgetSurfaceStyle): Int = when (style) {
+        WidgetSurfaceStyle.VIVID_STUDIO -> R.drawable.widget_bg
+        WidgetSurfaceStyle.FROSTED_GLASS -> R.drawable.widget_bg_frosted
+        WidgetSurfaceStyle.PURE_OLED -> R.drawable.widget_bg_oled
+    }
+
+    fun buildOpenAppPending(
+        context: Context,
+        requestCode: Int,
+        openTab: Int,
+        triggerIgnite: Boolean = false
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("EXTRA_OPEN_TAB", openTab)
+            putExtra("EXTRA_TRIGGER_IGNITE", triggerIgnite)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun buildBroadcastPending(
+        context: Context,
+        receiverClass: Class<*>,
+        action: String,
+        requestCode: Int,
+        extraKey: String? = null,
+        extraValue: String? = null
+    ): PendingIntent {
+        val intent = Intent(context, receiverClass).apply {
+            this.action = action
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            if (extraKey != null && extraValue != null) {
+                putExtra(extraKey, extraValue)
+            }
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}
+
+// ============================================================================
+// 4. PRO HOME SCREEN WIDGET 1: FUTURISTIC BRAIN MINDSTATE HUD
 // ============================================================================
 class BrainMoodWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         updateAllBrainWidgets(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ProWidgetPinHelper.ACTION_WIDGET_REFRESH -> {
+                ProWidgetPinHelper.updateAllAppWidgets(context)
+                Toast.makeText(context, "🧠 MindState HUD Synced", Toast.LENGTH_SHORT).show()
+            }
+            ProWidgetPinHelper.ACTION_WIDGET_SILENCE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                CelebrationSoundEngine.stopActiveCustomSound()
+                Toast.makeText(context, "🔇 Alarm Silenced", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     companion object {
@@ -896,30 +1062,55 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
                 val habits = storage.loadHabitsOnly()
                 val tasks = storage.loadTasksOnly()
                 val colorPref = storage.getBrainWidgetColorPref()
+                val surfaceStyle = storage.getWidgetSurfaceStyle()
 
                 val snapshot = BrainMoodCalculator.evaluate(
                     habits = habits,
                     tasks = tasks,
-                    colorPref = colorPref
+                    colorPref = colorPref,
+                    surfaceStyle = surfaceStyle
                 )
-                val brainBitmap = BrainCharacterRenderer.renderBrainBitmap(snapshot.mood, sizePx = 384)
 
-                val openPending = PendingIntent.getActivity(
-                    context,
-                    99,
-                    Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                val brainBitmap = BrainCharacterRenderer.renderBrainBitmap(snapshot.mood, sizePx = 512)
+                val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
+                    fraction = snapshot.vitalityPercent / 100f,
+                    startColor = 0xFF38BDF8.toInt(),
+                    endColor = when (snapshot.mood) {
+                        BrainMoodState.RADIANT_HAPPY -> 0xFF34D399.toInt()
+                        BrainMoodState.FOCUSED_GOOD -> 0xFFA855F7.toInt()
+                        BrainMoodState.TIRED_SLIPPING -> 0xFFFBBF24.toInt()
+                        BrainMoodState.ROTTEN_SAD -> 0xFFF43F5E.toInt()
+                    }
+                )
+
+                val openPending = ProWidgetPinHelper.buildOpenAppPending(context, 901, openTab = 0)
+                val ignitePending = ProWidgetPinHelper.buildOpenAppPending(context, 902, openTab = 3, triggerIgnite = true)
+                val refreshPending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, BrainMoodWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_REFRESH, 903
+                )
+                val silencePending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, BrainMoodWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_SILENCE, 904
                 )
 
                 for (widgetId in ids) {
                     val views = RemoteViews(context.packageName, R.layout.brain_widget_layout)
                     views.setInt(R.id.brain_widget_root, "setBackgroundResource", snapshot.drawableResId)
+                    views.setTextViewText(
+                        R.id.brain_widget_badge,
+                        "🧠 NEURAL HUD • ${snapshot.mood.badgeText} • ${snapshot.vitalityPercent}%"
+                    )
                     views.setTextViewText(R.id.brain_widget_ratio, snapshot.ratioText)
                     views.setTextViewText(R.id.brain_widget_subtitle, snapshot.subtitleText)
                     views.setTextViewText(R.id.brain_widget_message, snapshot.headlineText)
                     views.setTextViewText(R.id.brain_widget_breakdown, snapshot.breakdownText)
+                    views.setImageViewBitmap(R.id.brain_widget_progress_img, progressBmp)
                     views.setImageViewBitmap(R.id.brain_widget_character, brainBitmap)
+
                     views.setOnClickPendingIntent(R.id.brain_widget_root, openPending)
+                    views.setOnClickPendingIntent(R.id.brain_widget_ignite_btn, ignitePending)
+                    views.setOnClickPendingIntent(R.id.brain_widget_refresh_btn, refreshPending)
+                    views.setOnClickPendingIntent(R.id.brain_widget_silence_btn, silencePending)
+
                     manager.updateAppWidget(widgetId, views)
                 }
             } catch (_: Exception) {
@@ -929,7 +1120,7 @@ class BrainMoodWidgetProvider : AppWidgetProvider() {
 }
 
 // ============================================================================
-// 4. HOME SCREEN WIDGET 2: ALPHA HABITS CHECKLIST WIDGET
+// 5. PRO HOME SCREEN WIDGET 2: FUTURISTIC ALPHA HABITS HUD (5 Rows + Mini-Win + Full Stop/Complete)
 // ============================================================================
 class HabitWidgetProvider : AppWidgetProvider() {
 
@@ -939,22 +1130,55 @@ class HabitWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_WIDGET_TOGGLE_HABIT) {
-            val habitId = intent.getStringExtra(EXTRA_HABIT_ID) ?: return
-            val storage = StudioStorageManager(context)
-            val resultPair = storage.toggleHabitDirectlyFromWidget(habitId)
-            if (resultPair != null) {
-                val (toggledTitle, soundUri) = resultPair
-                CelebrationSoundEngine.playCustomOrDefaultSound(context, soundUri, isReminder = false)
-                Toast.makeText(context, "⚡ $toggledTitle Complete! +35 XP", Toast.LENGTH_SHORT).show()
+        when (intent.action) {
+            ACTION_WIDGET_TOGGLE_HABIT -> {
+                val habitId = intent.getStringExtra(EXTRA_HABIT_ID) ?: return
+                val storage = StudioStorageManager(context)
+                val result = storage.completeOrResetHabitFromWidget(habitId)
+                if (result != null) {
+                    val (title, soundUri, isNowComplete) = result
+                    if (isNowComplete) {
+                        CelebrationSoundEngine.playCustomOrDefaultSound(context, soundUri, isReminder = false)
+                        Toast.makeText(context, "✓ $title Completed & Alarm Stopped! +35 XP", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "↺ Reset $title for today", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                ProWidgetPinHelper.updateAllAppWidgets(context)
             }
-            updateAllWidgets(context)
-            BrainMoodWidgetProvider.updateAllBrainWidgets(context)
+
+            ACTION_WIDGET_MINI_HABIT -> {
+                val habitId = intent.getStringExtra(EXTRA_HABIT_ID) ?: return
+                val storage = StudioStorageManager(context)
+                val result = storage.miniWinHabitFromWidget(habitId)
+                if (result != null) {
+                    val (title, isMiniNow) = result
+                    if (isMiniNow) {
+                        CelebrationSoundEngine.playMiniWinSound(context)
+                        Toast.makeText(context, "⚡ Mini-Win: $title Streak Protected! +20 XP", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Cleared Mini-Win for $title", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                ProWidgetPinHelper.updateAllAppWidgets(context)
+            }
+
+            ProWidgetPinHelper.ACTION_WIDGET_REFRESH -> {
+                ProWidgetPinHelper.updateAllAppWidgets(context)
+                Toast.makeText(context, "⚡ Habits HUD Synced", Toast.LENGTH_SHORT).show()
+            }
+
+            ProWidgetPinHelper.ACTION_WIDGET_SILENCE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                CelebrationSoundEngine.stopActiveCustomSound()
+                Toast.makeText(context, "🔇 Alarm Silenced", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     companion object {
         const val ACTION_WIDGET_TOGGLE_HABIT = "com.vibrant.habittracker.ACTION_WIDGET_TOGGLE_HABIT"
+        const val ACTION_WIDGET_MINI_HABIT = "com.vibrant.habittracker.ACTION_WIDGET_MINI_HABIT"
         const val EXTRA_HABIT_ID = "EXTRA_HABIT_ID"
 
         fun updateAllWidgets(context: Context) {
@@ -964,60 +1188,121 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 if (ids.isEmpty()) return
 
                 val storage = StudioStorageManager(context)
-                val habits = storage.loadHabitsOnly()
                 val today = LocalDate.now()
-                val doneCount = habits.count { it.isCompletedOn(today) }
+                // Smart Sort: Incomplete habits first so your next actions are always visible at top!
+                val habits = storage.loadHabitsOnly()
+                    .sortedWith(compareBy<Habit> { it.isFullCompletedOn(today) }.thenBy { it.isCompletedOn(today) })
+                val surfaceStyle = storage.getWidgetSurfaceStyle()
 
-                val rowIds = listOf(
-                    Triple(R.id.widget_row_1, R.id.widget_title_1, R.id.widget_btn_1),
-                    Triple(R.id.widget_row_2, R.id.widget_title_2, R.id.widget_btn_2),
-                    Triple(R.id.widget_row_3, R.id.widget_title_3, R.id.widget_btn_3),
-                    Triple(R.id.widget_row_4, R.id.widget_title_4, R.id.widget_btn_4)
+                val doneCount = habits.count { it.isCompletedOn(today) }
+                val totalCount = habits.size
+                val fraction = if (totalCount == 0) 0f else doneCount.toFloat() / totalCount.toFloat()
+                val pct = (fraction * 100f).toInt()
+
+                val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
+                    fraction = fraction,
+                    startColor = 0xFF38BDF8.toInt(),
+                    endColor = 0xFF34D399.toInt()
+                )
+
+                val rowDefs = listOf(
+                    HabitRowIds(R.id.widget_row_1, R.id.widget_title_1, R.id.widget_meta_1, R.id.widget_mini_1, R.id.widget_btn_1),
+                    HabitRowIds(R.id.widget_row_2, R.id.widget_title_2, R.id.widget_meta_2, R.id.widget_mini_2, R.id.widget_btn_2),
+                    HabitRowIds(R.id.widget_row_3, R.id.widget_title_3, R.id.widget_meta_3, R.id.widget_mini_3, R.id.widget_btn_3),
+                    HabitRowIds(R.id.widget_row_4, R.id.widget_title_4, R.id.widget_meta_4, R.id.widget_mini_4, R.id.widget_btn_4),
+                    HabitRowIds(R.id.widget_row_5, R.id.widget_title_5, R.id.widget_meta_5, R.id.widget_mini_5, R.id.widget_btn_5)
+                )
+
+                val openPending = ProWidgetPinHelper.buildOpenAppPending(context, 701, openTab = 0)
+                val ignitePending = ProWidgetPinHelper.buildOpenAppPending(context, 702, openTab = 3, triggerIgnite = true)
+                val refreshPending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, HabitWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_REFRESH, 703
+                )
+                val silencePending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, HabitWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_SILENCE, 704
                 )
 
                 for (widgetId in ids) {
                     val views = RemoteViews(context.packageName, R.layout.habit_widget_layout)
-                    views.setTextViewText(R.id.widget_header_score, "$doneCount/${habits.size} Done")
-
-                    val openPending = PendingIntent.getActivity(
-                        context,
-                        0,
-                        Intent(context, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    views.setInt(R.id.widget_root, "setBackgroundResource", ProWidgetPinHelper.cardBackgroundFor(surfaceStyle))
+                    views.setTextViewText(R.id.widget_header_score, "$doneCount/$totalCount • $pct%")
+                    views.setImageViewBitmap(R.id.widget_progress_img, progressBmp)
+                    views.setTextViewText(
+                        R.id.widget_subtitle,
+                        if (doneCount == totalCount && totalCount > 0) {
+                            "👑 All habits complete today! Neural Vitality at peak."
+                        } else {
+                            "⚡ Mini-Win (keep streak) • ✓ Complete & Stop Nudge"
+                        }
                     )
-                    views.setOnClickPendingIntent(R.id.widget_header_title, openPending)
 
-                    for (i in 0 until 4) {
-                        val (rowId, titleId, btnId) = rowIds[i]
+                    views.setOnClickPendingIntent(R.id.widget_header_title, openPending)
+                    views.setOnClickPendingIntent(R.id.widget_ignite_btn, ignitePending)
+                    views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)
+                    views.setOnClickPendingIntent(R.id.widget_silence_btn, silencePending)
+
+                    for (i in 0 until 5) {
+                        val row = rowDefs[i]
                         if (i < habits.size) {
                             val h = habits[i]
-                            val isDone = h.isCompletedOn(today)
-                            views.setViewVisibility(rowId, View.VISIBLE)
-                            views.setTextViewText(titleId, "${h.emoji} ${h.title}  •  🔥${h.currentStreak(today)}d")
-                            views.setTextViewText(btnId, if (isDone) "✓" else "+")
+                            val isFullDone = h.isFullCompletedOn(today)
+                            val isMiniDone = h.isMiniWinOn(today)
+                            val streak = h.currentStreak(today)
+
+                            views.setViewVisibility(row.rowId, View.VISIBLE)
+                            views.setTextViewText(row.titleId, "${h.emoji} ${h.title}")
+
+                            val statusMeta = when {
+                                isFullDone -> "✓ Finished • 🔥${streak}d"
+                                isMiniDone -> "⚡ Mini-Win Active • 🔥${streak}d"
+                                h.reminderTime.isNotBlank() -> "🔥${streak}d • 🔔 ${h.reminderTime}"
+                                else -> "🔥${streak}d streak • Pending"
+                            }
+                            views.setTextViewText(row.metaId, statusMeta)
+
+                            // Mini-Win Button
                             views.setInt(
-                                btnId,
+                                row.miniBtnId,
                                 "setBackgroundResource",
-                                if (isDone) R.drawable.widget_btn_done else R.drawable.widget_btn_pending
+                                if (isMiniDone) R.drawable.widget_btn_mini_done else R.drawable.widget_btn_mini
                             )
                             views.setTextColor(
-                                btnId,
-                                if (isDone) AColor.BLACK else AColor.parseColor("#34D399")
+                                row.miniBtnId,
+                                if (isMiniDone) AColor.BLACK else AColor.parseColor("#FBBF24")
                             )
 
-                            val toggleIntent = Intent(context, HabitWidgetProvider::class.java).apply {
-                                action = ACTION_WIDGET_TOGGLE_HABIT
-                                putExtra(EXTRA_HABIT_ID, h.id)
-                            }
-                            val togglePending = PendingIntent.getBroadcast(
-                                context,
-                                h.id.hashCode(),
-                                toggleIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            // Complete / Stop Full Button
+                            views.setTextViewText(row.doneBtnId, if (isFullDone) "✓" else "✓")
+                            views.setInt(
+                                row.doneBtnId,
+                                "setBackgroundResource",
+                                if (isFullDone) R.drawable.widget_btn_done else R.drawable.widget_btn_pending
                             )
-                            views.setOnClickPendingIntent(btnId, togglePending)
+                            views.setTextColor(
+                                row.doneBtnId,
+                                if (isFullDone) AColor.BLACK else AColor.parseColor("#34D399")
+                            )
+
+                            val miniPending = ProWidgetPinHelper.buildBroadcastPending(
+                                context,
+                                HabitWidgetProvider::class.java,
+                                ACTION_WIDGET_MINI_HABIT,
+                                (h.id + "_mini").hashCode(),
+                                EXTRA_HABIT_ID,
+                                h.id
+                            )
+                            val donePending = ProWidgetPinHelper.buildBroadcastPending(
+                                context,
+                                HabitWidgetProvider::class.java,
+                                ACTION_WIDGET_TOGGLE_HABIT,
+                                (h.id + "_done").hashCode(),
+                                EXTRA_HABIT_ID,
+                                h.id
+                            )
+                            views.setOnClickPendingIntent(row.miniBtnId, miniPending)
+                            views.setOnClickPendingIntent(row.doneBtnId, donePending)
                         } else {
-                            views.setViewVisibility(rowId, View.GONE)
+                            views.setViewVisibility(row.rowId, View.GONE)
                         }
                     }
                     manager.updateAppWidget(widgetId, views)
@@ -1026,10 +1311,18 @@ class HabitWidgetProvider : AppWidgetProvider() {
             }
         }
     }
+
+    private data class HabitRowIds(
+        val rowId: Int,
+        val titleId: Int,
+        val metaId: Int,
+        val miniBtnId: Int,
+        val doneBtnId: Int
+    )
 }
 
 // ============================================================================
-// 5. HOME SCREEN WIDGET 3: ALPHA MISSIONS (TASKS) WIDGET
+// 6. PRO HOME SCREEN WIDGET 3: FUTURISTIC ALPHA MISSIONS HUD (5 Rows + Quick Add + Silence)
 // ============================================================================
 class TaskWidgetProvider : AppWidgetProvider() {
 
@@ -1039,17 +1332,29 @@ class TaskWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_WIDGET_TOGGLE_TASK) {
-            val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
-            val storage = StudioStorageManager(context)
-            val resultPair = storage.toggleTaskDirectlyFromWidget(taskId)
-            if (resultPair != null) {
-                val (completedTitle, soundUri) = resultPair
-                CelebrationSoundEngine.playCustomOrDefaultSound(context, soundUri, isReminder = false)
-                Toast.makeText(context, "🎯 Mission Complete: $completedTitle!", Toast.LENGTH_SHORT).show()
+        when (intent.action) {
+            ACTION_WIDGET_TOGGLE_TASK -> {
+                val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
+                val storage = StudioStorageManager(context)
+                val resultPair = storage.toggleTaskDirectlyFromWidget(taskId)
+                if (resultPair != null) {
+                    val (completedTitle, soundUri) = resultPair
+                    CelebrationSoundEngine.playCustomOrDefaultSound(context, soundUri, isReminder = false)
+                    Toast.makeText(context, "🎯 Mission Complete: $completedTitle!", Toast.LENGTH_SHORT).show()
+                }
+                ProWidgetPinHelper.updateAllAppWidgets(context)
             }
-            updateAllTaskWidgets(context)
-            BrainMoodWidgetProvider.updateAllBrainWidgets(context)
+
+            ProWidgetPinHelper.ACTION_WIDGET_REFRESH -> {
+                ProWidgetPinHelper.updateAllAppWidgets(context)
+                Toast.makeText(context, "🎯 Missions HUD Synced", Toast.LENGTH_SHORT).show()
+            }
+
+            ProWidgetPinHelper.ACTION_WIDGET_SILENCE -> {
+                AlarmSoundForegroundService.stopActiveAlarm(context)
+                CelebrationSoundEngine.stopActiveCustomSound()
+                Toast.makeText(context, "🔇 Alarm Silenced", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -1066,58 +1371,90 @@ class TaskWidgetProvider : AppWidgetProvider() {
                 val storage = StudioStorageManager(context)
                 val tasks = storage.loadTasksOnly()
                     .sortedWith(compareBy<TodoTask> { it.isCompleted }.thenBy { it.priority.ordinal })
-                val pendingCount = tasks.count { !it.isCompleted }
+                val surfaceStyle = storage.getWidgetSurfaceStyle()
 
-                val rowIds = listOf(
-                    Triple(R.id.task_widget_row_1, R.id.task_widget_title_1, R.id.task_widget_btn_1),
-                    Triple(R.id.task_widget_row_2, R.id.task_widget_title_2, R.id.task_widget_btn_2),
-                    Triple(R.id.task_widget_row_3, R.id.task_widget_title_3, R.id.task_widget_btn_3),
-                    Triple(R.id.task_widget_row_4, R.id.task_widget_title_4, R.id.task_widget_btn_4)
+                val totalCount = tasks.size
+                val doneCount = tasks.count { it.isCompleted }
+                val pendingCount = totalCount - doneCount
+                val fraction = if (totalCount == 0) 1f else doneCount.toFloat() / totalCount.toFloat()
+
+                val progressBmp = BrainCharacterRenderer.renderHudProgressBarBitmap(
+                    fraction = fraction,
+                    startColor = 0xFFF97316.toInt(),
+                    endColor = 0xFFFBBF24.toInt()
+                )
+
+                val rowDefs = listOf(
+                    TaskRowIds(R.id.task_widget_row_1, R.id.task_widget_title_1, R.id.task_widget_meta_1, R.id.task_widget_btn_1),
+                    TaskRowIds(R.id.task_widget_row_2, R.id.task_widget_title_2, R.id.task_widget_meta_2, R.id.task_widget_btn_2),
+                    TaskRowIds(R.id.task_widget_row_3, R.id.task_widget_title_3, R.id.task_widget_meta_3, R.id.task_widget_btn_3),
+                    TaskRowIds(R.id.task_widget_row_4, R.id.task_widget_title_4, R.id.task_widget_meta_4, R.id.task_widget_btn_4),
+                    TaskRowIds(R.id.task_widget_row_5, R.id.task_widget_title_5, R.id.task_widget_meta_5, R.id.task_widget_btn_5)
+                )
+
+                val openPending = ProWidgetPinHelper.buildOpenAppPending(context, 801, openTab = 2)
+                val addPending = ProWidgetPinHelper.buildOpenAppPending(context, 802, openTab = 2)
+                val refreshPending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, TaskWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_REFRESH, 803
+                )
+                val silencePending = ProWidgetPinHelper.buildBroadcastPending(
+                    context, TaskWidgetProvider::class.java, ProWidgetPinHelper.ACTION_WIDGET_SILENCE, 804
                 )
 
                 for (widgetId in ids) {
                     val views = RemoteViews(context.packageName, R.layout.task_widget_layout)
-                    views.setTextViewText(R.id.task_widget_header_score, "$pendingCount Active")
-
-                    val openPending = PendingIntent.getActivity(
-                        context,
-                        1,
-                        Intent(context, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    views.setInt(R.id.task_widget_root, "setBackgroundResource", ProWidgetPinHelper.cardBackgroundFor(surfaceStyle))
+                    views.setTextViewText(R.id.task_widget_header_score, "$pendingCount Left")
+                    views.setImageViewBitmap(R.id.task_widget_progress_img, progressBmp)
+                    views.setTextViewText(
+                        R.id.task_widget_subtitle,
+                        if (pendingCount == 0 && totalCount > 0) {
+                            "🏆 All priority missions cleared!"
+                        } else {
+                            "Tap ✓ to finish mission & cancel follow-up alarm"
+                        }
                     )
-                    views.setOnClickPendingIntent(R.id.task_widget_header_title, openPending)
 
-                    for (i in 0 until 4) {
-                        val (rowId, titleId, btnId) = rowIds[i]
+                    views.setOnClickPendingIntent(R.id.task_widget_header_title, openPending)
+                    views.setOnClickPendingIntent(R.id.task_widget_add_btn, addPending)
+                    views.setOnClickPendingIntent(R.id.task_widget_refresh_btn, refreshPending)
+                    views.setOnClickPendingIntent(R.id.task_widget_silence_btn, silencePending)
+
+                    for (i in 0 until 5) {
+                        val row = rowDefs[i]
                         if (i < tasks.size) {
                             val t = tasks[i]
-                            val renewIcon = if (t.isRecurring) " 🔄" else ""
-                            views.setViewVisibility(rowId, View.VISIBLE)
-                            views.setTextViewText(titleId, "[${t.priority.shortTag}] ${t.title}$renewIcon")
-                            views.setTextViewText(btnId, "✓")
+                            views.setViewVisibility(row.rowId, View.VISIBLE)
+                            views.setTextViewText(row.titleId, t.title)
+
+                            val meta = buildString {
+                                append("[${t.priority.shortTag}]")
+                                if (t.isRecurring) append(" 🔄 Daily ${t.renewalStreak}d")
+                                if (t.reminderTime.isNotBlank()) append(" • 🔔 ${t.reminderTime}")
+                            }
+                            views.setTextViewText(row.metaId, meta)
+
                             views.setInt(
-                                btnId,
+                                row.btnId,
                                 "setBackgroundResource",
                                 if (t.isCompleted) R.drawable.widget_btn_done else R.drawable.widget_btn_pending
                             )
                             views.setTextColor(
-                                btnId,
+                                row.btnId,
                                 if (t.isCompleted) AColor.BLACK else AColor.parseColor("#34D399")
                             )
 
-                            val toggleIntent = Intent(context, TaskWidgetProvider::class.java).apply {
-                                action = ACTION_WIDGET_TOGGLE_TASK
-                                putExtra(EXTRA_TASK_ID, t.id)
-                            }
-                            val togglePending = PendingIntent.getBroadcast(
+                            val togglePending = ProWidgetPinHelper.buildBroadcastPending(
                                 context,
+                                TaskWidgetProvider::class.java,
+                                ACTION_WIDGET_TOGGLE_TASK,
                                 t.id.hashCode(),
-                                toggleIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                EXTRA_TASK_ID,
+                                t.id
                             )
-                            views.setOnClickPendingIntent(btnId, togglePending)
+                            views.setOnClickPendingIntent(row.btnId, togglePending)
                         } else {
-                            views.setViewVisibility(rowId, View.GONE)
+                            views.setViewVisibility(row.rowId, View.GONE)
                         }
                     }
                     manager.updateAppWidget(widgetId, views)
@@ -1126,4 +1463,11 @@ class TaskWidgetProvider : AppWidgetProvider() {
             }
         }
     }
+
+    private data class TaskRowIds(
+        val rowId: Int,
+        val titleId: Int,
+        val metaId: Int,
+        val btnId: Int
+    )
 }
