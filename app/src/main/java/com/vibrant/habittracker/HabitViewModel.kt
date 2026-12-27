@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -238,22 +239,23 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     fun syncNowToLinkedBackup(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             isSyncingCloud.value = true
-            val storage = StudioStorageManager(context.applicationContext)
-            val json = buildBackupJsonNow(context)
-            val linked = storage.getLinkedAutoBackupUri()
-            val ok = if (!linked.isNullOrBlank()) storage.syncToLinkedBackupFile(json) else true
-            delay(300L)
-            isSyncingCloud.value = false
-            launch(Dispatchers.Main) {
-                refreshBackupStatus(context)
-                Toast.makeText(
-                    context,
-                    if (ok) "✓ Synced cleanly!" else "⚠️ Sync failed — tap Re-Link file",
-                    Toast.LENGTH_SHORT
-                ).show()
+            val ok = withContext(Dispatchers.IO) {
+                val storage = StudioStorageManager(context.applicationContext)
+                val json = buildBackupJsonNow(context)
+                val linked = storage.getLinkedAutoBackupUri()
+                val result = if (!linked.isNullOrBlank()) storage.syncToLinkedBackupFile(json) else true
+                delay(300L)
+                result
             }
+            isSyncingCloud.value = false
+            refreshBackupStatus(context)
+            Toast.makeText(
+                context,
+                if (ok) "✓ Synced cleanly!" else "⚠️ Sync failed — tap Re-Link file",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -284,7 +286,6 @@ class HabitTrackerViewModel : ViewModel() {
 
     fun safeRestoreWithSafetySnapshot(context: Context, jsonContent: String, sourceLabel: String): Boolean {
         val storage = StudioStorageManager(context.applicationContext)
-        // Automatically save a pre-restore safety snapshot before overwriting anything
         storage.getSavedJson()?.let { current ->
             storage.saveLocalSnapshot(current, forceManual = false, isPreRestoreSafety = true)
         }
@@ -1237,37 +1238,44 @@ class HabitTrackerViewModel : ViewModel() {
         val snapshotNotes = notes.toList()
 
         persistJob?.cancel()
-        persistJob = viewModelScope.launch(Dispatchers.IO) {
+        persistJob = viewModelScope.launch {
             delay(250L)
-            val storage = StudioStorageManager(appContext)
-            storage.saveFullState(
-                xp = snapshotXp,
-                streakShields = snapshotShields,
-                claimedQuests = snapshotQuests,
-                unlockedTrophyIds = snapshotTrophies,
-                topThreeDate = snapshotTopDate,
-                topThreeKeys = snapshotTopKeys,
-                ignitionCompletionsTotal = snapshotIgnitions,
-                perfectTopThreeDays = snapshotPerfectTop3,
-                frictionLogs = snapshotFriction,
-                ifThenRules = snapshotRules,
-                studioEnvironment = snapshotEnv,
-                audioPrefs = snapshotAudio,
-                googleEmail = snapshotEmail,
-                autoBackup = snapshotAuto,
-                readingTheme = snapshotTheme,
-                readingFontScale = snapshotScale,
-                brainWidgetColorPref = snapshotBrainPref,
-                widgetSurfaceStyle = snapshotWidgetStyle,
-                habits = snapshotHabits,
-                todos = snapshotTodos,
-                goals = snapshotGoals,
-                journals = snapshotJournals,
-                notes = snapshotNotes
-            )
-            lastCloudBackup.value = storage.getLastBackupTime()
-            autoSyncStatusText.value = storage.getLastAutoSyncStatus()
-            storageHealthText.value = storage.getStorageHealthSummary()
+            val (savedTime, syncStatus, healthSummary) = withContext(Dispatchers.IO) {
+                val storage = StudioStorageManager(appContext)
+                storage.saveFullState(
+                    xp = snapshotXp,
+                    streakShields = snapshotShields,
+                    claimedQuests = snapshotQuests,
+                    unlockedTrophyIds = snapshotTrophies,
+                    topThreeDate = snapshotTopDate,
+                    topThreeKeys = snapshotTopKeys,
+                    ignitionCompletionsTotal = snapshotIgnitions,
+                    perfectTopThreeDays = snapshotPerfectTop3,
+                    frictionLogs = snapshotFriction,
+                    ifThenRules = snapshotRules,
+                    studioEnvironment = snapshotEnv,
+                    audioPrefs = snapshotAudio,
+                    googleEmail = snapshotEmail,
+                    autoBackup = snapshotAuto,
+                    readingTheme = snapshotTheme,
+                    readingFontScale = snapshotScale,
+                    brainWidgetColorPref = snapshotBrainPref,
+                    widgetSurfaceStyle = snapshotWidgetStyle,
+                    habits = snapshotHabits,
+                    todos = snapshotTodos,
+                    goals = snapshotGoals,
+                    journals = snapshotJournals,
+                    notes = snapshotNotes
+                )
+                Triple(
+                    storage.getLastBackupTime(),
+                    storage.getLastAutoSyncStatus(),
+                    storage.getStorageHealthSummary()
+                )
+            }
+            lastCloudBackup.value = savedTime
+            autoSyncStatusText.value = syncStatus
+            storageHealthText.value = healthSummary
         }
     }
 
