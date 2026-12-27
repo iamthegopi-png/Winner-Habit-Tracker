@@ -32,7 +32,7 @@ class HabitTrackerViewModel : ViewModel() {
     val claimedQuestKeys = mutableStateListOf<String>()
     val unlockedTrophyIds = mutableStateListOf<String>()
 
-    // Execution Engine State (Top 3 Contract, Ignition, Obstacles, If-Then Playbook)
+    // Execution Engine State
     val topThreeDate = mutableStateOf(LocalDate.now().toString())
     val topThreeKeys = mutableStateListOf<String>()
     val frictionLogs = mutableStateListOf<FrictionLog>()
@@ -43,7 +43,9 @@ class HabitTrackerViewModel : ViewModel() {
     val ignitionState = mutableStateOf(IgnitionSessionState())
     private var ignitionJob: Job? = null
 
-    // Filters & Display Settings
+    // Studio Environment, Audio & Display Preferences
+    val studioEnvironment = mutableStateOf(StudioEnvironment.AUTO_LIVING_SKY)
+    val audioPrefs = mutableStateOf(StudioAudioPrefs())
     val selectedTimeOfDay = mutableStateOf(TimeOfDay.ALL)
     val selectedCategory = mutableStateOf("All")
     val habitViewMode = mutableStateOf(HabitViewMode.STUDIO_CARDS)
@@ -54,7 +56,7 @@ class HabitTrackerViewModel : ViewModel() {
     val brainWidgetColorPref = mutableStateOf(BrainWidgetColorPref.AUTO_DYNAMIC)
     val ambientSoundMode = mutableStateOf(AmbientSoundMode.OFF)
 
-    // Earned XP, Level & Progression (Zero Manual Shortcuts)
+    // Earned XP, Level & Progression (Zero Shortcuts)
     val userXp = mutableIntStateOf(420)
     val streakShields = mutableIntStateOf(3)
     val customHeroQuote = mutableStateOf<String?>(null)
@@ -99,6 +101,7 @@ class HabitTrackerViewModel : ViewModel() {
     val cachedRescuableHabits = mutableStateOf<List<Habit>>(emptyList())
     val cachedTopBlocker = mutableStateOf<Pair<ObstacleType, Int>?>(null)
     val cachedTodayScore = mutableIntStateOf(70)
+    val cachedDailyWinFraction = mutableFloatStateOf(0f)
     val cachedDailyQuests = mutableStateOf<List<DailyQuestStatus>>(emptyList())
     val notificationHealth = mutableStateOf(
         NotificationHealthStatus(
@@ -108,7 +111,7 @@ class HabitTrackerViewModel : ViewModel() {
             scheduledRemindersCount = 0
         )
     )
-    val storageHealthText = mutableStateOf("Atomic File Vault v9 Active")
+    val storageHealthText = mutableStateOf("Atomic File Vault v10 Active")
 
     // Focus Timer State
     val activeFocusTitle = mutableStateOf("Deep Focus Session")
@@ -139,11 +142,29 @@ class HabitTrackerViewModel : ViewModel() {
         "“Win your Top 3 Non-Negotiables first. Everything else is a bonus.”",
         "“Motivation arrives after you start, never before. Tap Ignite.”",
         "“Never miss twice—deploy a Streak Shield or shrink the step today.”",
-        "“Design your environment so starting takes less than 20 seconds.”"
+        "“Open your habit notes right on the card and execute step one.”"
     )
 
     // ========================================================================
-    // 1. EXECUTION ENGINE: 2-MINUTE IGNITION, TOP-3 CONTRACT, MINI-WINS & RESCUE
+    // 1. STUDIO ENVIRONMENT & ALARM AUDIO CONTROLS
+    // ========================================================================
+    fun setStudioEnvironment(context: Context, env: StudioEnvironment) {
+        studioEnvironment.value = env
+        persistStateAsync(context)
+    }
+
+    fun updateAudioPrefs(context: Context, updated: StudioAudioPrefs) {
+        audioPrefs.value = updated
+        persistStateAsync(context)
+    }
+
+    fun silenceActiveAlarm(context: Context) {
+        AlarmSoundForegroundService.stopActiveAlarm(context)
+        CelebrationSoundEngine.stopActiveCustomSound()
+    }
+
+    // ========================================================================
+    // 2. EXECUTION ENGINE: 2-MINUTE IGNITION, TOP-3 CONTRACT, MINI-WINS & RESCUE
     // ========================================================================
     fun startIgnitionSprint(
         context: Context,
@@ -275,6 +296,7 @@ class HabitTrackerViewModel : ViewModel() {
         updatedMiniDates.add(key)
         val updated = habit.copy(miniWinDates = updatedMiniDates)
         habits[index] = updated
+        ReminderScheduler.cancelFollowUpNudge(context, habit.id)
         checkTopThreeCompletionBonus(context)
         refreshCachedMetrics()
 
@@ -348,21 +370,18 @@ class HabitTrackerViewModel : ViewModel() {
         val today = LocalDate.now()
         topThreeKeys.clear()
 
-        // Pick top P1/P2 incomplete task first
         val topTasks = todos
             .filter { !it.isCompleted }
             .sortedBy { it.priority.ordinal }
             .take(1)
         topTasks.forEach { topThreeKeys.add("T:${it.id}") }
 
-        // Pick up to 2 highest-impact incomplete habits (prioritizing active streaks)
         val topHabits = habits
             .filter { !it.isCompletedOn(today) }
             .sortedByDescending { it.currentStreak(today) }
             .take(3 - topThreeKeys.size)
         topHabits.forEach { topThreeKeys.add("H:${it.id}") }
 
-        // Backfill with remaining tasks if still under 3
         if (topThreeKeys.size < 3) {
             todos.filter { !it.isCompleted && !topThreeKeys.contains("T:${it.id}") }
                 .take(3 - topThreeKeys.size)
@@ -454,7 +473,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 2. SMART AUTOPILOT & CACHED METRICS COMPUTATION
+    // 3. SMART AUTOPILOT & CACHED METRICS COMPUTATION
     // ========================================================================
     private fun computeTopThreeSlots(): List<TopThreeSlot> {
         ensureTopThreeDateFresh()
@@ -504,7 +523,6 @@ class HabitTrackerViewModel : ViewModel() {
             else -> TimeOfDay.EVENING
         }
 
-        // 1. First unfinished item in Today's Top 3 Contract
         val pendingTop3 = topSlots.firstOrNull { !it.isDone }
         if (pendingTop3 != null) {
             val miniHint = if (pendingTop3.isHabit) {
@@ -524,7 +542,6 @@ class HabitTrackerViewModel : ViewModel() {
             )
         }
 
-        // 2. Habit with an active streak >= 3 at risk today
         val streakAtRisk = habits
             .filter { !it.isCompletedOn(today) && it.currentStreak(today) >= 3 }
             .maxByOrNull { it.currentStreak(today) }
@@ -541,7 +558,6 @@ class HabitTrackerViewModel : ViewModel() {
             )
         }
 
-        // 3. Habit matching the current time of day
         val timeMatchedHabit = habits.firstOrNull { !it.isCompletedOn(today) && it.timeOfDay == currentBucket }
         if (timeMatchedHabit != null) {
             return RecommendedAction(
@@ -556,7 +572,6 @@ class HabitTrackerViewModel : ViewModel() {
             )
         }
 
-        // 4. Highest-priority pending mission
         val topTask = todos.filter { !it.isCompleted }.minByOrNull { it.priority.ordinal }
         if (topTask != null) {
             return RecommendedAction(
@@ -571,7 +586,6 @@ class HabitTrackerViewModel : ViewModel() {
             )
         }
 
-        // 5. Any remaining incomplete habit
         val anyHabit = habits.firstOrNull { !it.isCompletedOn(today) }
         if (anyHabit != null) {
             return RecommendedAction(
@@ -618,15 +632,22 @@ class HabitTrackerViewModel : ViewModel() {
         val countsByObstacle = frictionLogs.groupingBy { it.obstacle }.eachCount()
         cachedTopBlocker.value = countsByObstacle.maxByOrNull { it.value }?.let { it.key to it.value }
 
-        cachedCharacterStats.value = computeCharacterStats()
-        evaluateAndUnlockTrophies()
-        cachedTodayScore.intValue = getDailyProductivityScore(today)
-        cachedDailyQuests.value = computeDailyQuests()
-        cachedBrainSnapshot.value = BrainMoodCalculator.evaluate(
+        val brainSnap = BrainMoodCalculator.evaluate(
             habits = habits,
             tasks = todos,
             colorPref = brainWidgetColorPref.value
         )
+        cachedBrainSnapshot.value = brainSnap
+        cachedDailyWinFraction.floatValue = if (brainSnap.totalCount == 0) {
+            1f
+        } else {
+            (brainSnap.completedCount.toFloat() / brainSnap.totalCount.toFloat()).coerceIn(0f, 1f)
+        }
+
+        cachedCharacterStats.value = computeCharacterStats()
+        evaluateAndUnlockTrophies()
+        cachedTodayScore.intValue = getDailyProductivityScore(today)
+        cachedDailyQuests.value = computeDailyQuests()
     }
 
     fun setBrainWidgetColorPref(context: Context, pref: BrainWidgetColorPref) {
@@ -678,7 +699,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 3. GOAL ACHIEVEMENT & DAILY WORK LOGGING
+    // 4. GOAL ACHIEVEMENT & DAILY WORK LOGGING (WITH VISION PHOTO)
     // ========================================================================
     fun saveOrUpdateGoal(
         context: Context,
@@ -687,6 +708,7 @@ class HabitTrackerViewModel : ViewModel() {
         emoji: String,
         category: String,
         description: String,
+        photoUri: String = "",
         deadlineIso: String,
         targetValue: Float,
         unit: String,
@@ -695,6 +717,11 @@ class HabitTrackerViewModel : ViewModel() {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
         val safeTarget = targetValue.coerceAtLeast(1f)
+        val persistedPhoto = if (photoUri.isNotBlank()) {
+            LocalMediaVault.importPhotoToPrivateVault(context, photoUri)
+        } else {
+            ""
+        }
 
         if (existingId != null) {
             val idx = goals.indexOfFirst { it.id == existingId }
@@ -704,6 +731,7 @@ class HabitTrackerViewModel : ViewModel() {
                     emoji = emoji.ifBlank { "🎯" },
                     category = category.ifBlank { "Career" },
                     description = description.trim(),
+                    photoUri = persistedPhoto,
                     deadlineIso = deadlineIso,
                     targetValue = safeTarget,
                     unit = unit.ifBlank { "%" },
@@ -722,6 +750,7 @@ class HabitTrackerViewModel : ViewModel() {
                 emoji = emoji.ifBlank { "🎯" },
                 category = category.ifBlank { "Career" },
                 description = description.trim(),
+                photoUri = persistedPhoto,
                 deadlineIso = deadlineIso,
                 targetValue = safeTarget,
                 currentValue = 0f,
@@ -792,7 +821,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 4. DAILY QUESTS & STRICT STEP-BY-STEP ARMOR EVOLUTION
+    // 5. DAILY QUESTS & STRICT STEP-BY-STEP ARMOR EVOLUTION
     // ========================================================================
     private fun computeDailyQuests(): List<DailyQuestStatus> {
         val today = LocalDate.now()
@@ -929,13 +958,13 @@ class HabitTrackerViewModel : ViewModel() {
         val nextRec = cachedRecommendedAction.value
         val dynamicBubble = customHeroQuote.value ?: when {
             cachedRescuableHabits.value.isNotEmpty() && streakShields.intValue > 0 ->
-                "“A streak can be rescued in the Execute tab! Deploy a Streak Shield to keep it unbroken.”"
+                "“A streak can be rescued in Execute! Deploy a Streak Shield to keep it unbroken.”"
             nextRec != null ->
-                "“Focus on one thing right now: ${nextRec.title}. Launch a 2-Min Ignition in Execute.”"
+                "“Next move: ${nextRec.title}. Launch a 2-Min Ignition to crush inertia right now.”"
             combo >= 1.5f ->
                 "“${combo}x momentum active. Every habit and Top-3 win upgrades your ${currentStage.suitName}.”"
             else ->
-                "“All caught up! Your ${currentStage.title} armor is thriving today.”"
+                "“100% Crown Day achieved! Your ${currentStage.title} armor is thriving.”"
         }
 
         return AlphaCharacterStats(
@@ -956,7 +985,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 5. AUTO-RENEWING DAILY TASKS
+    // 6. AUTO-RENEWING DAILY TASKS
     // ========================================================================
     fun checkAndAutoRenewDailyTasks(context: Context, forceRenewForTesting: Boolean = false) {
         val todayStr = LocalDate.now().toString()
@@ -996,7 +1025,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 6. INITIALIZATION, ATOMIC ASYNC PERSISTENCE & RESTORE
+    // 7. INITIALIZATION, ATOMIC ASYNC PERSISTENCE & RESTORE
     // ========================================================================
     fun initializeOrRefreshFromDisk(context: Context) {
         val appContext = context.applicationContext
@@ -1007,6 +1036,8 @@ class HabitTrackerViewModel : ViewModel() {
         readingTheme.value = storage.getReadingTheme()
         readingFontScale.floatValue = storage.getReadingFontScale()
         brainWidgetColorPref.value = storage.getBrainWidgetColorPref()
+        studioEnvironment.value = storage.getStudioEnvironment()
+        audioPrefs.value = storage.getAudioPrefs()
 
         val savedJson = storage.getSavedJson()
         if (!savedJson.isNullOrBlank()) {
@@ -1042,6 +1073,8 @@ class HabitTrackerViewModel : ViewModel() {
         val snapshotPerfectTop3 = perfectTopThreeDays.intValue
         val snapshotFriction = frictionLogs.toList()
         val snapshotRules = ifThenRules.toList()
+        val snapshotEnv = studioEnvironment.value
+        val snapshotAudio = audioPrefs.value
         val snapshotEmail = connectedGoogleEmail.value
         val snapshotAuto = autoCloudSync.value
         val snapshotTheme = readingTheme.value
@@ -1068,6 +1101,8 @@ class HabitTrackerViewModel : ViewModel() {
                 perfectTopThreeDays = snapshotPerfectTop3,
                 frictionLogs = snapshotFriction,
                 ifThenRules = snapshotRules,
+                studioEnvironment = snapshotEnv,
+                audioPrefs = snapshotAudio,
                 googleEmail = snapshotEmail,
                 autoBackup = snapshotAuto,
                 readingTheme = snapshotTheme,
@@ -1097,6 +1132,8 @@ class HabitTrackerViewModel : ViewModel() {
             perfectTopThreeDays = perfectTopThreeDays.intValue,
             frictionLogs = frictionLogs.toList(),
             ifThenRules = ifThenRules.toList(),
+            studioEnvironment = studioEnvironment.value,
+            audioPrefs = audioPrefs.value,
             googleEmail = connectedGoogleEmail.value,
             autoBackup = autoCloudSync.value,
             readingTheme = readingTheme.value,
@@ -1191,6 +1228,8 @@ class HabitTrackerViewModel : ViewModel() {
                             .getOrDefault(TimeOfDay.ANYTIME),
                         habitStackingCue = o.optString("habitStackingCue", ""),
                         miniVersion = o.optString("miniVersion", ""),
+                        notes = o.optString("notes", ""),
+                        photoUri = o.optString("photoUri", ""),
                         type = runCatching { HabitType.valueOf(o.optString("type")) }
                             .getOrDefault(HabitType.CHECKLIST),
                         colorHex = o.optLong("colorHex", 0xFF34D399),
@@ -1263,6 +1302,7 @@ class HabitTrackerViewModel : ViewModel() {
                         emoji = o.optString("emoji", "🎯"),
                         category = o.optString("category", "Career"),
                         description = o.optString("description", ""),
+                        photoUri = o.optString("photoUri", ""),
                         deadlineIso = o.optString("deadlineIso", LocalDate.now().plusDays(30).toString()),
                         targetValue = o.optDouble("targetValue", 100.0).toFloat(),
                         currentValue = o.optDouble("currentValue", 0.0).toFloat(),
@@ -1351,7 +1391,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 7. XP AWARDS, FOCUS TIMER & CRUD OPERATIONS
+    // 8. XP AWARDS, FOCUS TIMER & CRUD OPERATIONS (WITH PERMANENT LOCAL AUDIO/PHOTO)
     // ========================================================================
     fun awardXpAndCelebrate(
         context: Context,
@@ -1497,6 +1537,7 @@ class HabitTrackerViewModel : ViewModel() {
         habits[index] = updated
 
         if (!wasDoneBefore && updated.isFullCompletedOn(date)) {
+            ReminderScheduler.cancelFollowUpNudge(context, habit.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
@@ -1533,6 +1574,7 @@ class HabitTrackerViewModel : ViewModel() {
         habits[index] = updated
 
         if (!wasDone && updated.isFullCompletedOn(date)) {
+            ReminderScheduler.cancelFollowUpNudge(context, habit.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
@@ -1548,6 +1590,13 @@ class HabitTrackerViewModel : ViewModel() {
         }
     }
 
+    fun updateHabitNotesQuick(context: Context, habitId: String, updatedNotes: String) {
+        val idx = habits.indexOfFirst { it.id == habitId }
+        if (idx == -1) return
+        habits[idx] = habits[idx].copy(notes = updatedNotes.trim())
+        persistStateAsync(context)
+    }
+
     fun saveOrUpdateHabit(
         context: Context,
         existingId: String?,
@@ -1557,6 +1606,8 @@ class HabitTrackerViewModel : ViewModel() {
         timeOfDay: TimeOfDay,
         cue: String,
         miniVersion: String,
+        notes: String = "",
+        photoUri: String = "",
         type: HabitType,
         colorHex: Long,
         targetValue: Float,
@@ -1568,14 +1619,16 @@ class HabitTrackerViewModel : ViewModel() {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
 
-        if (customSoundUri.isNotBlank()) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    Uri.parse(customSoundUri),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
+        // Copy audio & photo into private offline vault so they NEVER go missing!
+        val cachedAudio = if (customSoundUri.isNotBlank()) {
+            LocalMediaVault.importAudioToPrivateVault(context, customSoundUri.trim())
+        } else {
+            ""
+        }
+        val cachedPhoto = if (photoUri.isNotBlank()) {
+            LocalMediaVault.importPhotoToPrivateVault(context, photoUri.trim())
+        } else {
+            ""
         }
 
         if (existingId != null) {
@@ -1588,13 +1641,15 @@ class HabitTrackerViewModel : ViewModel() {
                     timeOfDay = timeOfDay,
                     habitStackingCue = cue.trim(),
                     miniVersion = miniVersion.trim(),
+                    notes = notes.trim(),
+                    photoUri = cachedPhoto,
                     type = type,
                     colorHex = colorHex,
                     targetValue = targetValue.coerceAtLeast(0.1f),
                     unit = unit.ifBlank { "times" },
                     stepSize = stepSize.coerceAtLeast(0.1f),
                     reminderTime = reminderTime.trim(),
-                    customSoundUri = customSoundUri.trim()
+                    customSoundUri = cachedAudio
                 )
                 habits[idx] = updated
                 ReminderScheduler.scheduleReminder(
@@ -1620,13 +1675,15 @@ class HabitTrackerViewModel : ViewModel() {
             timeOfDay = timeOfDay,
             habitStackingCue = cue.trim(),
             miniVersion = miniVersion.trim(),
+            notes = notes.trim(),
+            photoUri = cachedPhoto,
             type = type,
             colorHex = colorHex,
             targetValue = targetValue.coerceAtLeast(0.1f),
             unit = unit.ifBlank { "times" },
             stepSize = stepSize.coerceAtLeast(0.1f),
             reminderTime = reminderTime.trim(),
-            customSoundUri = customSoundUri.trim()
+            customSoundUri = cachedAudio
         )
         habits.add(0, newHabit)
         ReminderScheduler.scheduleReminder(
@@ -1671,6 +1728,7 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (nowDone) {
+            ReminderScheduler.cancelFollowUpNudge(context, task.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             val renewNote = if (task.isRecurring) " • 🔄 Auto-renews tomorrow" else ""
@@ -1706,6 +1764,7 @@ class HabitTrackerViewModel : ViewModel() {
         )
 
         if (!wasDone && allDone) {
+            ReminderScheduler.cancelFollowUpNudge(context, task.id)
             checkTopThreeCompletionBonus(context)
             refreshCachedMetrics()
             awardXpAndCelebrate(
@@ -1737,14 +1796,10 @@ class HabitTrackerViewModel : ViewModel() {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
 
-        if (customSoundUri.isNotBlank()) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    Uri.parse(customSoundUri),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
+        val cachedAudio = if (customSoundUri.isNotBlank()) {
+            LocalMediaVault.importAudioToPrivateVault(context, customSoundUri.trim())
+        } else {
+            ""
         }
 
         if (existingId != null) {
@@ -1763,7 +1818,7 @@ class HabitTrackerViewModel : ViewModel() {
                     category = category.ifBlank { "Personal" },
                     priority = priority,
                     reminderTime = reminderTime.trim(),
-                    customSoundUri = customSoundUri.trim(),
+                    customSoundUri = cachedAudio,
                     estimatedMinutes = estimatedMinutes,
                     subTasks = mergedSubs,
                     isRecurring = isRecurring
@@ -1791,7 +1846,7 @@ class HabitTrackerViewModel : ViewModel() {
             category = category.ifBlank { "Personal" },
             priority = priority,
             reminderTime = reminderTime.trim(),
-            customSoundUri = customSoundUri.trim(),
+            customSoundUri = cachedAudio,
             estimatedMinutes = estimatedMinutes,
             subTasks = subTaskTitles.filter { it.isNotBlank() }.map { SubTask(title = it.trim()) },
             isRecurring = isRecurring
@@ -1834,14 +1889,8 @@ class HabitTrackerViewModel : ViewModel() {
         tags: List<String>,
         pushActionsToTodo: Boolean
     ) {
-        photos.forEach { uriStr ->
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    Uri.parse(uriStr),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
+        val cachedPhotos = photos.map { uriStr ->
+            LocalMediaVault.importPhotoToPrivateVault(context, uriStr)
         }
 
         if (existingId != null) {
@@ -1855,7 +1904,7 @@ class HabitTrackerViewModel : ViewModel() {
                     dailyStory = story,
                     frictionOrMistakes = mistakes,
                     actionItems = actions,
-                    photoUris = photos,
+                    photoUris = cachedPhotos,
                     tags = tags
                 )
                 refreshCachedMetrics()
@@ -1874,7 +1923,7 @@ class HabitTrackerViewModel : ViewModel() {
                 dailyStory = story,
                 frictionOrMistakes = mistakes,
                 actionItems = actions,
-                photoUris = photos,
+                photoUris = cachedPhotos,
                 tags = tags
             )
         )
@@ -1955,7 +2004,7 @@ class HabitTrackerViewModel : ViewModel() {
     }
 
     // ========================================================================
-    // 8. STARTER TEMPLATES FOR FIRST-TIME INSTALLS
+    // 9. STARTER TEMPLATES FOR FIRST-TIME INSTALLS
     // ========================================================================
     private fun seedStarterIfThenRules() {
         ifThenRules.addAll(
@@ -2037,6 +2086,7 @@ class HabitTrackerViewModel : ViewModel() {
             timeOfDay = TimeOfDay.MORNING,
             habitStackingCue = "After morning hydration",
             miniVersion = "Open workspace & focus for 5 mins",
+            notes = "1. Phone on Do Not Disturb in another room\n2. Close all extra browser tabs\n3. Work strictly on top milestone for 45 mins",
             type = HabitType.FOCUS_TIMER,
             colorHex = 0xFF34D399,
             targetValue = 90f,
@@ -2058,6 +2108,7 @@ class HabitTrackerViewModel : ViewModel() {
             timeOfDay = TimeOfDay.EVENING,
             habitStackingCue = "6:00 PM training ritual",
             miniVersion = "15 pushups or 5-min mobility stretch",
+            notes = "• Warm-up: 5m dynamic shoulder & hip mobility\n• Heavy compound presses + rows (4 sets)\n• Finisher: 10m sprint intervals",
             type = HabitType.CHECKLIST,
             colorHex = 0xFFA855F7,
             targetValue = 1f,
@@ -2081,6 +2132,7 @@ class HabitTrackerViewModel : ViewModel() {
                 timeOfDay = TimeOfDay.ALL,
                 habitStackingCue = "Keep 1L bottle on desk",
                 miniVersion = "Drink 1 full glass of water right now",
+                notes = "Keep 1L bottle filled before starting desk work and finish 3 full refills before 8 PM.",
                 type = HabitType.MEASUREMENT,
                 colorHex = 0xFF38BDF8,
                 targetValue = 3.0f,
@@ -2133,7 +2185,7 @@ class HabitTrackerViewModel : ViewModel() {
                 moodEmoji = "🔥",
                 energyScore = 9,
                 gratitudeOrWins = "Locked in a 2-minute start and finished my Top 3 Non-Negotiables.",
-                dailyStory = "Using Mini-Wins on tired days keeps my streak alive without burnout.",
+                dailyStory = "Keeping my workout and study notes right inside each habit card saves time and gets me moving instantly.",
                 frictionOrMistakes = "Checked notifications briefly before lunch.",
                 actionItems = listOf("Keep phone on Do Not Disturb during focus sprints")
             )
