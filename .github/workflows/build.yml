@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Auto-Configure Alpha Studio v11 Neural Glass & Futuristic Widgets
+      - name: Auto-Configure Alpha Studio v12 Aether Neural & Kinetic Widgets
         run: |
           mkdir -p app/src/main/java/com/vibrant/habittracker
           mkdir -p app/src/main/res/drawable
@@ -94,8 +94,8 @@ jobs:
                   applicationId = "com.vibrant.habittracker"
                   minSdk = 26
                   targetSdk = 35
-                  versionCode = 11
-                  versionName = "11.0.0-NeuralGlass"
+                  versionCode = 12
+                  versionName = "12.0.0-AetherNeural"
               }
 
               buildTypes {
@@ -206,18 +206,18 @@ jobs:
           </adaptive-icon>
           EOF
 
-          # 6. FUTURISTIC GLASS WIDGET SURFACES, ROW CARDS & PILL BUTTONS
+          # 6. APPLE / VISIONOS-GRADE SPATIAL GLASS WIDGET SURFACES & CONTROLS
           cat << 'EOF' > app/src/main/res/drawable/widget_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#F5101A2E"
-                  android:centerColor="#F509101F"
-                  android:endColor="#F5040812"/>
-              <corners android:radius="26dp"/>
-              <stroke android:width="1.2dp" android:color="#5538BDF8"/>
+                  android:startColor="#F70C1426"
+                  android:centerColor="#F7070C18"
+                  android:endColor="#F703060E"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1dp" android:color="#38E2E8F0"/>
           </shape>
           EOF
 
@@ -227,11 +227,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#BA182640"
-                  android:centerColor="#BA0E172A"
-                  android:endColor="#BA070C17"/>
-              <corners android:radius="26dp"/>
-              <stroke android:width="1.2dp" android:color="#73E2E8F0"/>
+                  android:startColor="#BF131E34"
+                  android:centerColor="#BF0B1222"
+                  android:endColor="#BF050912"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.1dp" android:color="#66FFFFFF"/>
           </shape>
           EOF
 
@@ -239,9 +239,23 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
-              <solid android:color="#FA020408"/>
-              <corners android:radius="26dp"/>
-              <stroke android:width="1.1dp" android:color="#FF24344E"/>
+              <solid android:color="#FA020306"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1dp" android:color="#3394A3B8"/>
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/widget_bg_urgent.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <gradient
+                  android:angle="135"
+                  android:startColor="#F7220B14"
+                  android:centerColor="#F711060C"
+                  android:endColor="#F7060307"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.4dp" android:color="#99F43F5E"/>
           </shape>
           EOF
 
@@ -249,9 +263,19 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
-              <solid android:color="#1EFFFFFF"/>
-              <corners android:radius="13dp"/>
-              <stroke android:width="0.7dp" android:color="#2EFFFFFF"/>
+              <solid android:color="#16FFFFFF"/>
+              <corners android:radius="16dp"/>
+              <stroke android:width="0.7dp" android:color="#22FFFFFF"/>
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/widget_row_bg_done.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <solid android:color="#1C34D399"/>
+              <corners android:radius="16dp"/>
+              <stroke android:width="0.7dp" android:color="#4434D399"/>
           </shape>
           EOF
 
@@ -259,65 +283,76 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
-              <solid android:color="#2EFFFFFF"/>
-              <corners android:radius="10dp"/>
-              <stroke android:width="0.8dp" android:color="#4DFFFFFF"/>
+              <solid android:color="#22FFFFFF"/>
+              <corners android:radius="12dp"/>
+              <stroke android:width="0.7dp" android:color="#3BFFFFFF"/>
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/widget_ignite_pill.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <gradient
+                  android:angle="0"
+                  android:startColor="#FF38BDF8"
+                  android:endColor="#FF34D399"/>
+              <corners android:radius="14dp"/>
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/widget_btn_done.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
-              android:shape="rectangle">
+              android:shape="oval">
               <gradient
                   android:angle="135"
                   android:startColor="#FF34D399"
-                  android:endColor="#FF10B981"/>
-              <corners android:radius="10dp"/>
+                  android:endColor="#FF059669"/>
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/widget_btn_pending.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
-              android:shape="rectangle">
-              <solid android:color="#FF131D30"/>
-              <corners android:radius="10dp"/>
-              <stroke android:width="1.2dp" android:color="#FF34D399"/>
+              android:shape="oval">
+              <solid android:color="#220F172A"/>
+              <stroke android:width="1.5dp" android:color="#FF34D399"/>
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/widget_btn_mini.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
-              android:shape="rectangle">
-              <solid android:color="#FF1F1B12"/>
-              <corners android:radius="10dp"/>
-              <stroke android:width="1.1dp" android:color="#FFFBBF24"/>
+              android:shape="oval">
+              <solid android:color="#221C1917"/>
+              <stroke android:width="1.3dp" android:color="#FFFBBF24"/>
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/widget_btn_mini_done.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
-              android:shape="rectangle">
-              <solid android:color="#FFFBBF24"/>
-              <corners android:radius="10dp"/>
+              android:shape="oval">
+              <gradient
+                  android:angle="135"
+                  android:startColor="#FFFDE047"
+                  android:endColor="#FFF59E0B"/>
           </shape>
           EOF
 
-          # Brain Mood Widget Multi-Surface Studio Themes
+          # Deep Spatial Bioluminescent Neural Cortex Widget Backdrops
           cat << 'EOF' > app/src/main/res/drawable/widget_brain_bg_emerald.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#FF065F46"
-                  android:centerColor="#FF047857"
-                  android:endColor="#FF033B2E"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#666EE7B7"/>
+                  android:startColor="#FF052E24"
+                  android:centerColor="#FF061B1A"
+                  android:endColor="#FF02070B"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.2dp" android:color="#6634D399"/>
           </shape>
           EOF
 
@@ -327,11 +362,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#FF1E3A8A"
-                  android:centerColor="#FF1D4ED8"
-                  android:endColor="#FF0A1D52"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#667DD3FC"/>
+                  android:startColor="#FF0B1F47"
+                  android:centerColor="#FF07112A"
+                  android:endColor="#FF020612"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.2dp" android:color="#6638BDF8"/>
           </shape>
           EOF
 
@@ -341,11 +376,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#FF4C1D95"
-                  android:centerColor="#FF6D28D9"
-                  android:endColor="#FF250B54"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#66D8B4FE"/>
+                  android:startColor="#FF200E47"
+                  android:centerColor="#FF110829"
+                  android:endColor="#FF04030E"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.2dp" android:color="#66A855F7"/>
           </shape>
           EOF
 
@@ -355,11 +390,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#FF92400E"
-                  android:centerColor="#FFB45309"
-                  android:endColor="#FF451A03"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#66FCD34D"/>
+                  android:startColor="#FF331B05"
+                  android:centerColor="#FF1A0E05"
+                  android:endColor="#FF070403"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.2dp" android:color="#80FBBF24"/>
           </shape>
           EOF
 
@@ -369,11 +404,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#FF7F1D1D"
-                  android:centerColor="#FF991B1B"
-                  android:endColor="#FF450A0A"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#66FDA4AF"/>
+                  android:startColor="#FF3B0915"
+                  android:centerColor="#FF1E060D"
+                  android:endColor="#FF080205"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.4dp" android:color="#99F43F5E"/>
           </shape>
           EOF
 
@@ -383,11 +418,11 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#F80F172A"
-                  android:centerColor="#F8080D1A"
-                  android:endColor="#F8020408"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#6638BDF8"/>
+                  android:startColor="#FA0B101C"
+                  android:centerColor="#FA05080F"
+                  android:endColor="#FA010205"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.1dp" android:color="#4D38BDF8"/>
           </shape>
           EOF
 
@@ -397,15 +432,15 @@ jobs:
               android:shape="rectangle">
               <gradient
                   android:angle="135"
-                  android:startColor="#B31E293B"
-                  android:centerColor="#B30F172A"
-                  android:endColor="#B3060B14"/>
-              <corners android:radius="28dp"/>
-              <stroke android:width="1.3dp" android:color="#80FFFFFF"/>
+                  android:startColor="#BD121D33"
+                  android:centerColor="#BD0A1020"
+                  android:endColor="#BD040710"/>
+              <corners android:radius="30dp"/>
+              <stroke android:width="1.2dp" android:color="#73FFFFFF"/>
           </shape>
           EOF
 
-          # 7. FUTURISTIC WIDGET LAYOUTS (HD Progress Bars, 5 Rows, Mini-Win + Full Complete/Stop + Silence)
+          # 7. STUDIO-GRADE MODERN WIDGET LAYOUTS (HD Spatial Gauges, Holographic Cortex & Psychological Urgency)
           cat << 'EOF' > app/src/main/res/layout/brain_widget_layout.xml
           <?xml version="1.0" encoding="utf-8"?>
           <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -415,6 +450,7 @@ jobs:
               android:background="@drawable/widget_brain_bg_blue"
               android:padding="15dp">
 
+              <!-- Top Glass Telemetry Bar -->
               <LinearLayout
                   android:id="@+id/brain_widget_top_row"
                   android:layout_width="match_parent"
@@ -429,15 +465,16 @@ jobs:
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
                       android:singleLine="true"
-                      android:text="🧠 NEURAL HUD • ON TRACK"
-                      android:textColor="#E6FFFFFF"
+                      android:text="AETHER CORTEX • ON TRACK"
+                      android:textColor="#E6E2E8F0"
                       android:textSize="9.5sp"
-                      android:textStyle="bold" />
+                      android:textStyle="bold"
+                      android:letterSpacing="0.06" />
 
                   <TextView
                       android:id="@+id/brain_widget_silence_btn"
-                      android:layout_width="25dp"
-                      android:layout_height="23dp"
+                      android:layout_width="26dp"
+                      android:layout_height="24dp"
                       android:layout_marginEnd="5dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
@@ -447,8 +484,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/brain_widget_refresh_btn"
-                      android:layout_width="25dp"
-                      android:layout_height="23dp"
+                      android:layout_width="26dp"
+                      android:layout_height="24dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
                       android:text="↻"
@@ -457,104 +494,125 @@ jobs:
                       android:textStyle="bold" />
               </LinearLayout>
 
+              <!-- Left Column: Circular HD Vitality Ring + Crisp Typography + Ignite CTA -->
               <LinearLayout
-                  android:id="@+id/brain_widget_score_block"
+                  android:id="@+id/brain_widget_left_col"
                   android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
+                  android:layout_height="match_parent"
                   android:layout_below="@id/brain_widget_top_row"
+                  android:layout_toStartOf="@id/brain_widget_character"
+                  android:gravity="center_vertical"
+                  android:orientation="vertical"
                   android:paddingTop="4dp"
-                  android:orientation="vertical">
+                  android:paddingEnd="6dp">
 
                   <LinearLayout
-                      android:layout_width="match_parent"
+                      android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:gravity="bottom"
+                      android:gravity="center_vertical"
                       android:orientation="horizontal">
 
-                      <TextView
-                          android:id="@+id/brain_widget_ratio"
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="0 / 0"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="30sp"
-                          android:textStyle="bold"
-                          android:includeFontPadding="false" />
+                      <ImageView
+                          android:id="@+id/brain_widget_ring_img"
+                          android:layout_width="44dp"
+                          android:layout_height="44dp"
+                          android:contentDescription="Vitality Ring"
+                          android:scaleType="fitCenter" />
 
-                      <TextView
-                          android:id="@+id/brain_widget_subtitle"
+                      <LinearLayout
                           android:layout_width="wrap_content"
                           android:layout_height="wrap_content"
-                          android:paddingStart="8dp"
-                          android:paddingBottom="4dp"
-                          android:singleLine="true"
-                          android:text="Start strong"
-                          android:textColor="#D9FFFFFF"
-                          android:textSize="11.5sp" />
+                          android:orientation="vertical"
+                          android:paddingStart="8dp">
+
+                          <TextView
+                              android:id="@+id/brain_widget_ratio"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:includeFontPadding="false"
+                              android:text="0 / 0"
+                              android:textColor="#FFFFFFFF"
+                              android:textSize="22sp"
+                              android:textStyle="bold" />
+
+                          <TextView
+                              android:id="@+id/brain_widget_subtitle"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:singleLine="true"
+                              android:text="0 left • 🔥0d"
+                              android:textColor="#CC94A3B8"
+                              android:textSize="10sp"
+                              android:textStyle="bold" />
+                      </LinearLayout>
                   </LinearLayout>
-
-                  <ImageView
-                      android:id="@+id/brain_widget_progress_img"
-                      android:layout_width="match_parent"
-                      android:layout_height="8dp"
-                      android:layout_marginTop="7dp"
-                      android:contentDescription="Daily Vitality Progress"
-                      android:scaleType="fitXY" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:id="@+id/brain_widget_bottom_block"
-                  android:layout_width="wrap_content"
-                  android:layout_height="wrap_content"
-                  android:layout_alignParentBottom="true"
-                  android:layout_alignParentStart="true"
-                  android:layout_toStartOf="@id/brain_widget_character"
-                  android:orientation="vertical"
-                  android:paddingEnd="6dp">
 
                   <TextView
                       android:id="@+id/brain_widget_message"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:text="Locked in\ntoday"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="15.5sp"
+                      android:paddingTop="7dp"
+                      android:text="Peak clarity\nactivated"
+                      android:textColor="#FFF8FAFC"
+                      android:textSize="14.5sp"
                       android:textStyle="bold"
                       android:lineSpacingExtra="1dp" />
+
+                  <TextView
+                      android:id="@+id/brain_widget_urgency"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:paddingTop="3dp"
+                      android:singleLine="true"
+                      android:text="⏳ 6h left today"
+                      android:textColor="#FFFBBF24"
+                      android:textSize="9.5sp"
+                      android:textStyle="bold" />
 
                   <TextView
                       android:id="@+id/brain_widget_breakdown"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:paddingTop="3dp"
+                      android:paddingTop="2dp"
+                      android:singleLine="true"
                       android:text="0 Habits • 0 Tasks"
-                      android:textColor="#CCFFFFFF"
-                      android:textSize="9.5sp"
-                      android:textStyle="bold" />
+                      android:textColor="#B3CBD5E1"
+                      android:textSize="9sp" />
 
                   <TextView
                       android:id="@+id/brain_widget_ignite_btn"
                       android:layout_width="wrap_content"
-                      android:layout_height="26dp"
-                      android:layout_marginTop="7dp"
-                      android:background="@drawable/widget_pill_btn"
+                      android:layout_height="27dp"
+                      android:layout_marginTop="8dp"
+                      android:background="@drawable/widget_ignite_pill"
                       android:gravity="center"
-                      android:paddingStart="10dp"
-                      android:paddingEnd="10dp"
+                      android:paddingStart="11dp"
+                      android:paddingEnd="11dp"
                       android:text="🚀 2m Ignite"
-                      android:textColor="#FFFFFFFF"
+                      android:textColor="#FF020617"
                       android:textSize="10.5sp"
                       android:textStyle="bold" />
               </LinearLayout>
 
+              <!-- Right Hero Visual: 512px HD Holographic 3D Neural Cortex -->
               <ImageView
                   android:id="@+id/brain_widget_character"
-                  android:layout_width="120dp"
-                  android:layout_height="120dp"
-                  android:layout_alignParentBottom="true"
+                  android:layout_width="132dp"
+                  android:layout_height="132dp"
+                  android:layout_below="@id/brain_widget_top_row"
                   android:layout_alignParentEnd="true"
-                  android:contentDescription="Studio Brain Character"
+                  android:layout_alignParentBottom="true"
+                  android:contentDescription="Holographic Neural Cortex"
                   android:scaleType="fitCenter" />
+
+              <ImageView
+                  android:id="@+id/brain_widget_progress_img"
+                  android:layout_width="match_parent"
+                  android:layout_height="4dp"
+                  android:layout_alignParentBottom="true"
+                  android:visibility="gone"
+                  android:contentDescription="Progress"
+                  android:scaleType="fitXY" />
 
           </RelativeLayout>
           EOF
@@ -563,9 +621,9 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:initialLayout="@layout/brain_widget_layout"
-              android:minWidth="180dp"
-              android:minHeight="180dp"
-              android:targetCellWidth="3"
+              android:minWidth="220dp"
+              android:minHeight="170dp"
+              android:targetCellWidth="4"
               android:targetCellHeight="3"
               android:resizeMode="horizontal|vertical"
               android:updatePeriodMillis="1800000"
@@ -580,7 +638,7 @@ jobs:
               android:layout_height="match_parent"
               android:background="@drawable/widget_bg"
               android:orientation="vertical"
-              android:padding="13dp">
+              android:padding="14dp">
 
               <LinearLayout
                   android:layout_width="match_parent"
@@ -596,14 +654,15 @@ jobs:
                       android:singleLine="true"
                       android:text="⚡ ALPHA HABITS"
                       android:textColor="#FFF8FAFC"
-                      android:textSize="12.5sp"
-                      android:textStyle="bold" />
+                      android:textSize="12sp"
+                      android:textStyle="bold"
+                      android:letterSpacing="0.05" />
 
                   <TextView
                       android:id="@+id/widget_header_score"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:paddingEnd="6dp"
+                      android:paddingEnd="7dp"
                       android:text="0/0 • 0%"
                       android:textColor="#FF34D399"
                       android:textSize="11sp"
@@ -611,8 +670,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/widget_silence_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:layout_marginEnd="4dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
@@ -622,8 +681,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/widget_ignite_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:layout_marginEnd="4dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
@@ -633,8 +692,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/widget_refresh_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
                       android:text="↻"
@@ -646,9 +705,9 @@ jobs:
               <ImageView
                   android:id="@+id/widget_progress_img"
                   android:layout_width="match_parent"
-                  android:layout_height="6dp"
-                  android:layout_marginTop="6dp"
-                  android:layout_marginBottom="4dp"
+                  android:layout_height="7dp"
+                  android:layout_marginTop="7dp"
+                  android:layout_marginBottom="5dp"
                   android:contentDescription="Habits Progress"
                   android:scaleType="fitXY" />
 
@@ -656,55 +715,56 @@ jobs:
                   android:id="@+id/widget_subtitle"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:paddingBottom="5dp"
+                  android:paddingBottom="7dp"
                   android:singleLine="true"
-                  android:text="⚡ Mini-Win or ✓ Complete / Stop habit in 1 tap"
-                  android:textColor="#FF94A3B8"
-                  android:textSize="9.5sp" />
+                  android:text="⏳ Finish your day strong — Don't break your streak"
+                  android:textColor="#FFCBD5E1"
+                  android:textSize="9.5sp"
+                  android:textStyle="bold" />
 
-              <LinearLayout android:id="@+id/widget_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="5dp">
-                      <TextView android:id="@+id/widget_title_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/widget_meta_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+              <LinearLayout android:id="@+id/widget_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+                      <TextView android:id="@+id/widget_title_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/widget_meta_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/widget_mini_1" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
-                  <TextView android:id="@+id/widget_btn_1" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/widget_mini_1" android:layout_width="29dp" android:layout_height="29dp" android:layout_marginEnd="6dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
+                  <TextView android:id="@+id/widget_btn_1" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/widget_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="5dp">
-                      <TextView android:id="@+id/widget_title_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/widget_meta_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+              <LinearLayout android:id="@+id/widget_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+                      <TextView android:id="@+id/widget_title_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/widget_meta_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/widget_mini_2" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
-                  <TextView android:id="@+id/widget_btn_2" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/widget_mini_2" android:layout_width="29dp" android:layout_height="29dp" android:layout_marginEnd="6dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
+                  <TextView android:id="@+id/widget_btn_2" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/widget_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="5dp">
-                      <TextView android:id="@+id/widget_title_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/widget_meta_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+              <LinearLayout android:id="@+id/widget_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+                      <TextView android:id="@+id/widget_title_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/widget_meta_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/widget_mini_3" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
-                  <TextView android:id="@+id/widget_btn_3" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/widget_mini_3" android:layout_width="29dp" android:layout_height="29dp" android:layout_marginEnd="6dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
+                  <TextView android:id="@+id/widget_btn_3" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/widget_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="5dp">
-                      <TextView android:id="@+id/widget_title_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/widget_meta_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+              <LinearLayout android:id="@+id/widget_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+                      <TextView android:id="@+id/widget_title_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/widget_meta_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/widget_mini_4" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
-                  <TextView android:id="@+id/widget_btn_4" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/widget_mini_4" android:layout_width="29dp" android:layout_height="29dp" android:layout_marginEnd="6dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
+                  <TextView android:id="@+id/widget_btn_4" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/widget_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="5dp">
-                      <TextView android:id="@+id/widget_title_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/widget_meta_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+              <LinearLayout android:id="@+id/widget_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
+                      <TextView android:id="@+id/widget_title_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/widget_meta_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/widget_mini_5" android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
-                  <TextView android:id="@+id/widget_btn_5" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/widget_mini_5" android:layout_width="29dp" android:layout_height="29dp" android:layout_marginEnd="6dp" android:background="@drawable/widget_btn_mini" android:gravity="center" android:text="⚡" android:textColor="#FFFBBF24" android:textSize="12sp"/>
+                  <TextView android:id="@+id/widget_btn_5" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
           </LinearLayout>
           EOF
@@ -717,7 +777,7 @@ jobs:
               android:layout_height="match_parent"
               android:background="@drawable/widget_bg"
               android:orientation="vertical"
-              android:padding="13dp">
+              android:padding="14dp">
 
               <LinearLayout
                   android:layout_width="match_parent"
@@ -733,23 +793,24 @@ jobs:
                       android:singleLine="true"
                       android:text="🎯 ALPHA MISSIONS"
                       android:textColor="#FFF8FAFC"
-                      android:textSize="12.5sp"
-                      android:textStyle="bold" />
+                      android:textSize="12sp"
+                      android:textStyle="bold"
+                      android:letterSpacing="0.05" />
 
                   <TextView
                       android:id="@+id/task_widget_header_score"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:paddingEnd="6dp"
-                      android:text="0 Active"
+                      android:paddingEnd="7dp"
+                      android:text="0 Left"
                       android:textColor="#FFFBBF24"
                       android:textSize="11sp"
                       android:textStyle="bold" />
 
                   <TextView
                       android:id="@+id/task_widget_silence_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:layout_marginEnd="4dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
@@ -759,8 +820,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/task_widget_add_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:layout_marginEnd="4dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
@@ -771,8 +832,8 @@ jobs:
 
                   <TextView
                       android:id="@+id/task_widget_refresh_btn"
-                      android:layout_width="24dp"
-                      android:layout_height="22dp"
+                      android:layout_width="25dp"
+                      android:layout_height="23dp"
                       android:background="@drawable/widget_pill_btn"
                       android:gravity="center"
                       android:text="↻"
@@ -784,9 +845,9 @@ jobs:
               <ImageView
                   android:id="@+id/task_widget_progress_img"
                   android:layout_width="match_parent"
-                  android:layout_height="6dp"
-                  android:layout_marginTop="6dp"
-                  android:layout_marginBottom="4dp"
+                  android:layout_height="7dp"
+                  android:layout_marginTop="7dp"
+                  android:layout_marginBottom="5dp"
                   android:contentDescription="Missions Progress"
                   android:scaleType="fitXY" />
 
@@ -794,50 +855,51 @@ jobs:
                   android:id="@+id/task_widget_subtitle"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:paddingBottom="5dp"
+                  android:paddingBottom="7dp"
                   android:singleLine="true"
-                  android:text="Check off priority missions &amp; cancel follow-up nudges"
-                  android:textColor="#FF94A3B8"
-                  android:textSize="9.5sp" />
+                  android:text="Finish top priorities to unlock your Crown Day"
+                  android:textColor="#FFCBD5E1"
+                  android:textSize="9.5sp"
+                  android:textStyle="bold" />
 
-              <LinearLayout android:id="@+id/task_widget_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+              <LinearLayout android:id="@+id/task_widget_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
                   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
-                      <TextView android:id="@+id/task_widget_title_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/task_widget_meta_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+                      <TextView android:id="@+id/task_widget_title_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/task_widget_meta_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/task_widget_btn_1" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/task_widget_btn_1" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/task_widget_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+              <LinearLayout android:id="@+id/task_widget_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
                   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
-                      <TextView android:id="@+id/task_widget_title_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/task_widget_meta_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+                      <TextView android:id="@+id/task_widget_title_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/task_widget_meta_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/task_widget_btn_2" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/task_widget_btn_2" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/task_widget_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+              <LinearLayout android:id="@+id/task_widget_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
                   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
-                      <TextView android:id="@+id/task_widget_title_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/task_widget_meta_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+                      <TextView android:id="@+id/task_widget_title_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/task_widget_meta_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/task_widget_btn_3" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/task_widget_btn_3" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/task_widget_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="5dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+              <LinearLayout android:id="@+id/task_widget_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
                   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
-                      <TextView android:id="@+id/task_widget_title_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/task_widget_meta_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+                      <TextView android:id="@+id/task_widget_title_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/task_widget_meta_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/task_widget_btn_4" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/task_widget_btn_4" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
 
-              <LinearLayout android:id="@+id/task_widget_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+              <LinearLayout android:id="@+id/task_widget_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_row_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="11dp" android:paddingEnd="7dp" android:paddingTop="6dp" android:paddingBottom="6dp">
                   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="6dp">
-                      <TextView android:id="@+id/task_widget_title_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12sp" android:textStyle="bold"/>
-                      <TextView android:id="@+id/task_widget_meta_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9sp"/>
+                      <TextView android:id="@+id/task_widget_title_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FFF8FAFC" android:textSize="12.5sp" android:textStyle="bold"/>
+                      <TextView android:id="@+id/task_widget_meta_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:textColor="#FF94A3B8" android:textSize="9.5sp"/>
                   </LinearLayout>
-                  <TextView android:id="@+id/task_widget_btn_5" android:layout_width="32dp" android:layout_height="28dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="13.5sp" android:textStyle="bold"/>
+                  <TextView android:id="@+id/task_widget_btn_5" android:layout_width="31dp" android:layout_height="31dp" android:background="@drawable/widget_btn_pending" android:gravity="center" android:text="✓" android:textColor="#FF34D399" android:textSize="14sp" android:textStyle="bold"/>
               </LinearLayout>
           </LinearLayout>
           EOF
@@ -847,7 +909,7 @@ jobs:
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:initialLayout="@layout/habit_widget_layout"
               android:minWidth="250dp"
-              android:minHeight="160dp"
+              android:minHeight="170dp"
               android:targetCellWidth="4"
               android:targetCellHeight="3"
               android:resizeMode="horizontal|vertical"
@@ -860,7 +922,7 @@ jobs:
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:initialLayout="@layout/task_widget_layout"
               android:minWidth="250dp"
-              android:minHeight="160dp"
+              android:minHeight="170dp"
               android:targetCellWidth="4"
               android:targetCellHeight="3"
               android:resizeMode="horizontal|vertical"
@@ -868,7 +930,7 @@ jobs:
               android:widgetCategory="home_screen" />
           EOF
 
-          # 8. Create AndroidManifest.xml with Foreground Service + Control Receiver + 3 Pro Widgets
+          # 8. Create AndroidManifest.xml
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -936,7 +998,7 @@ jobs:
                   <receiver
                       android:name=".HabitWidgetProvider"
                       android:exported="true"
-                      android:label="⚡ Alpha Habits Pro HUD">
+                      android:label="⚡ Alpha Habits Kinetic HUD">
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="com.vibrant.habittracker.ACTION_WIDGET_TOGGLE_HABIT" />
@@ -952,7 +1014,7 @@ jobs:
                   <receiver
                       android:name=".TaskWidgetProvider"
                       android:exported="true"
-                      android:label="🎯 Alpha Missions Pro HUD">
+                      android:label="🎯 Alpha Missions Kinetic HUD">
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="com.vibrant.habittracker.ACTION_WIDGET_TOGGLE_TASK" />
@@ -967,7 +1029,7 @@ jobs:
                   <receiver
                       android:name=".BrainMoodWidgetProvider"
                       android:exported="true"
-                      android:label="🧠 Alpha Brain MindState Pro">
+                      android:label="🧠 Aether Neural Cortex Pro">
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="com.vibrant.habittracker.ACTION_WIDGET_REFRESH" />
@@ -992,6 +1054,6 @@ jobs:
       - name: Upload Optimized APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlphaStudio-v11-NeuralGlass-APK
+          name: AlphaStudio-v12-AetherNeural-APK
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
