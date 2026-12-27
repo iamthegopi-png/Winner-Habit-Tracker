@@ -129,6 +129,15 @@ data class StudioAudioPrefs(
     val defaultSoundPreset: StudioSoundPreset = StudioSoundPreset.AURORA_CRYSTAL
 )
 
+@Immutable
+data class BackupSnapshotInfo(
+    val fileName: String,
+    val timestampLabel: String,
+    val summary: String,
+    val sizeKb: String,
+    val isPreRestoreSafety: Boolean = false
+)
+
 enum class SanctuaryReadingTheme(
     val label: String,
     val bgHex: Long,
