@@ -407,7 +407,7 @@ object BrainCharacterRenderer {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeWidth = w * 0.022f
-            color = if (mood == BrainMoodState.ROTTEN_SAD) 0x38FFF8E7 else 0x8AFFFFFF
+            color = if (mood == BrainMoodState.ROTTEN_SAD) 0x38FFF8E7 else 0x8AFFFFFF.toInt()
             maskFilter = BlurMaskFilter((w * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawArc(
@@ -875,7 +875,7 @@ object BrainCharacterRenderer {
             neckHighlight = 0xFFFFD8E6.toInt(),
             neckMid = 0xFFE07EA1.toInt(),
             bounceLight = 0x66FDE047,
-            haloCore = 0x80FDE047,
+            haloCore = 0x80FDE047.toInt(),
             haloMid = 0x3834D399,
             synapseColor = 0xFF6EE7B7.toInt()
         )
@@ -1272,7 +1272,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                             )
 
                             // Complete / Stop Full Button
-                            views.setTextViewText(row.doneBtnId, if (isFullDone) "✓" else "✓")
+                            views.setTextViewText(row.doneBtnId, "✓")
                             views.setInt(
                                 row.doneBtnId,
                                 "setBackgroundResource",
