@@ -9,16 +9,16 @@ import java.util.Locale
 import java.util.UUID
 
 // ============================================================================
-// 1. TITANIUM VISION GLASS COLOR SYSTEM & SANCTUARY READING THEMES
+// 1. TITANIUM VISION GLASS COLOR SYSTEM, ENVIRONMENTS & READING THEMES
 // ============================================================================
 object AppColors {
     val BgDeep = Color(0xFF04060B)
     val BgSurface = Color(0xFF0A0F1A)
     val BgCard = Color(0xFF111827)
     val BgCardElevated = Color(0xFF192235)
-    val GlassTopHighlight = Color(0x28FFFFFF)
+    val GlassTopHighlight = Color(0x2EFFFFFF)
     val BorderSubtle = Color(0xFF24314A)
-    val BorderHighlight = Color(0xFF3E5278)
+    val BorderHighlight = Color(0xFF425982)
 
     val Platinum = Color(0xFFE2E8F0)
     val MintGlow = Color(0xFF34D399)
@@ -43,6 +43,62 @@ object AppColors {
         CrimsonRose,
         IndigoPulse
     )
+}
+
+enum class StudioEnvironment(
+    val label: String,
+    val emoji: String,
+    val topHex: Long,
+    val midHex: Long,
+    val bottomHex: Long,
+    val orbOneHex: Long,
+    val orbTwoHex: Long,
+    val accentHex: Long
+) {
+    OBSIDIAN_TITANIUM(
+        label = "Obsidian Pro",
+        emoji = "🖤",
+        topHex = 0xFF091224,
+        midHex = 0xFF04060B,
+        bottomHex = 0xFF020306,
+        orbOneHex = 0xFF38BDF8,
+        orbTwoHex = 0xFF34D399,
+        accentHex = 0xFF34D399
+    ),
+    AURORA_NEBULA(
+        label = "Aurora Silk",
+        emoji = "🌌",
+        topHex = 0xFF0E1330,
+        midHex = 0xFF060814,
+        bottomHex = 0xFF03040A,
+        orbOneHex = 0xFFA855F7,
+        orbTwoHex = 0xFF38BDF8,
+        accentHex = 0xFF38BDF8
+    ),
+    CARBON_EMBER(
+        label = "Carbon Gold",
+        emoji = "🔥",
+        topHex = 0xFF1F120E,
+        midHex = 0xFF090708,
+        bottomHex = 0xFF030203,
+        orbOneHex = 0xFFF97316,
+        orbTwoHex = 0xFFFBBF24,
+        accentHex = 0xFFFBBF24
+    ),
+    NORDIC_FROST(
+        label = "Nordic Ice",
+        emoji = "❄️",
+        topHex = 0xFF121C29,
+        midHex = 0xFF070C14,
+        bottomHex = 0xFF03060B,
+        orbOneHex = 0xFF93C5FD,
+        orbTwoHex = 0xFFE2E8F0,
+        accentHex = 0xFF93C5FD
+    );
+
+    val accentColor: Color get() = Color(accentHex)
+    val orbOneColor: Color get() = Color(orbOneHex)
+    val orbTwoColor: Color get() = Color(orbTwoHex)
 }
 
 enum class SanctuaryReadingTheme(
@@ -100,7 +156,38 @@ enum class SanctuaryReadingTheme(
 }
 
 // ============================================================================
-// 2. REACTIVE BRAIN MOOD & WIDGET MODELS
+// 2. AUDIO, HARDWARE-SILENCE & RELIABILITY SETTINGS
+// ============================================================================
+@Immutable
+data class AudioSilenceSettings(
+    val silenceOnVolumeButton: Boolean = true,
+    val silenceOnPowerButton: Boolean = true,
+    val silenceOnSwipe: Boolean = true,
+    val showFullScreenAlarm: Boolean = true,
+    val autoBoostAlarmVolume: Boolean = true,
+    val alarmVolumePercent: Int = 92,          // 40..100%
+    val loudnessBoostDb: Int = 8,              // 0..12 dB DSP LoudnessEnhancer gain
+    val ringDurationSeconds: Int = 35,         // Auto-stop safety cap (10..60s)
+    val vibrationEnabled: Boolean = true,
+    val loopImportedAudio: Boolean = true,
+    val comboPitchEscalation: Boolean = true   // Higher rewarding chime per daily win
+)
+
+@Immutable
+data class NotificationHealthStatus(
+    val notificationsGranted: Boolean,
+    val exactAlarmsGranted: Boolean,
+    val batteryUnrestricted: Boolean,
+    val fullScreenIntentGranted: Boolean,
+    val scheduledRemindersCount: Int,
+    val internalSoundsCount: Int = 0
+) {
+    val allHealthy: Boolean
+        get() = notificationsGranted && exactAlarmsGranted && batteryUnrestricted && fullScreenIntentGranted
+}
+
+// ============================================================================
+// 3. REACTIVE BRAIN MOOD & WIDGET MODELS
 // ============================================================================
 enum class BrainMoodState(
     val label: String,
@@ -139,7 +226,7 @@ data class BrainMoodSnapshot(
 )
 
 // ============================================================================
-// 3. EXECUTION ENGINE, OBSTACLE DIAGNOSTIC & IF-THEN PLAYBOOK MODELS
+// 4. EXECUTION ENGINE, OBSTACLE DIAGNOSTIC & IF-THEN PLAYBOOK MODELS
 // ============================================================================
 enum class ObstacleType(
     val label: String,
@@ -151,7 +238,7 @@ enum class ObstacleType(
         label = "Phone / Reels",
         emoji = "📱",
         colorHex = 0xFFF43F5E,
-        counterStrategy = "Put your phone in another room for 15 mins and launch a 2-Min Ignition sprint."
+        counterStrategy = "Put your phone face down in another room for 15 mins and launch a 2-Min Ignition."
     ),
     TOO_TIRED(
         label = "Low Energy",
@@ -163,13 +250,13 @@ enum class ObstacleType(
         label = "Feels Too Big",
         emoji = "🧱",
         colorHex = 0xFFA855F7,
-        counterStrategy = "Shrink the first step until it takes under 120 seconds, then press Ignite."
+        counterStrategy = "Read your habit note and shrink the first step under 120 seconds, then press Ignite."
     ),
     FORGOT_TIMING(
         label = "Forgot / Busy",
         emoji = "⏰",
         colorHex = 0xFF38BDF8,
-        counterStrategy = "Attach a reminder alarm + custom sound and tie it to an existing anchor habit."
+        counterStrategy = "Turn on Follow-Up Nudge (+10m) and assign a loud imported alarm sound."
     ),
     LOW_MOTIVATION(
         label = "Zero Mood",
@@ -205,7 +292,8 @@ data class RecommendedAction(
     val isHabit: Boolean,
     val reasonBadge: String,
     val accentHex: Long,
-    val miniVersion: String = ""
+    val miniVersion: String = "",
+    val notesPreview: String = ""
 )
 
 @Immutable
@@ -225,9 +313,18 @@ data class IgnitionSessionState(
     val isHabit: Boolean = true,
     val title: String = "",
     val tinyStepHint: String = "",
+    val referenceNotes: String = "",
     val remainingSeconds: Int = 120,
     val totalSeconds: Int = 120,
     val isCompletedTwoMin: Boolean = false
+)
+
+@Immutable
+data class GalleryPhotoItem(
+    val uri: String,
+    val sourceLabel: String,
+    val title: String,
+    val date: String
 )
 
 enum class TrophyBadge(
@@ -282,7 +379,7 @@ enum class TrophyBadge(
 }
 
 // ============================================================================
-// 4. DARK KNIGHT SENTINEL EVOLUTION, DAILY QUESTS & SYSTEM HEALTH
+// 5. DARK KNIGHT SENTINEL EVOLUTION & DAILY QUESTS
 // ============================================================================
 enum class CharacterStage(
     val stageNumber: Int,
@@ -402,19 +499,8 @@ data class DailyQuestStatus(
     val isCompleted: Boolean get() = current >= target
 }
 
-@Immutable
-data class NotificationHealthStatus(
-    val notificationsGranted: Boolean,
-    val exactAlarmsGranted: Boolean,
-    val batteryUnrestricted: Boolean,
-    val scheduledRemindersCount: Int
-) {
-    val allHealthy: Boolean
-        get() = notificationsGranted && exactAlarmsGranted && batteryUnrestricted
-}
-
 // ============================================================================
-// 5. GOALS, HABITS (WITH MINI-WIN & STREAK RESCUE), TASKS, JOURNAL & VAULT
+// 6. GOALS, HABITS (WITH RICH NOTES & PHOTOS), TASKS, JOURNAL & VAULT
 // ============================================================================
 @Immutable
 data class GoalWorkLog(
@@ -437,6 +523,7 @@ data class GoalItem(
     val currentValue: Float = 0f,
     val unit: String = "%",
     val colorHex: Long = 0xFF38BDF8,
+    val coverPhotoUri: String = "",
     val dailyLogs: List<GoalWorkLog> = emptyList(),
     val createdAt: String = LocalDate.now().toString()
 ) {
@@ -499,13 +586,17 @@ data class Habit(
     val timeOfDay: TimeOfDay = TimeOfDay.ANYTIME,
     val habitStackingCue: String = "",
     val miniVersion: String = "",
+    val notes: String = "",                       // Inline viewable rich instructions / checklist / affirmation
+    val photoUris: List<String> = emptyList(),    // Reference / progress / vision board photos
     val type: HabitType = HabitType.CHECKLIST,
     val colorHex: Long = 0xFF34D399,
     val targetValue: Float = 1f,
     val unit: String = "times",
     val stepSize: Float = 1f,
     val reminderTime: String = "",
-    val customSoundUri: String = "",
+    val followUpNudgeEnabled: Boolean = true,     // Sends a +10m follow-up alert if still undone
+    val customSoundUri: String = "",              // Internal path or legacy URI
+    val customSoundName: String = "",             // Friendly display name
     val logs: Map<String, Float> = emptyMap(),
     val miniWinDates: Set<String> = emptySet(),
     val createdAt: String = LocalDate.now().toString()
@@ -601,14 +692,17 @@ data class TodoTask(
     val date: String = LocalDate.now().toString(),
     val timeBlock: String = "Anytime",
     val reminderTime: String = "",
+    val followUpNudgeEnabled: Boolean = true,
     val customSoundUri: String = "",
+    val customSoundName: String = "",
     val isCompleted: Boolean = false,
     val isRecurring: Boolean = false,
     val lastCompletedDate: String = "",
     val renewalStreak: Int = 0,
     val estimatedMinutes: Int = 25,
     val subTasks: List<SubTask> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val photoUris: List<String> = emptyList()
 )
 
 @Immutable
