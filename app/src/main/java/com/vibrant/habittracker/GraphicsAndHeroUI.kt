@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,6 +65,8 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timer
@@ -76,6 +79,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,7 +170,6 @@ fun LivingEnvironmentBackground(
     val animOrb1 by animateColorAsState(orb1Col, tween(700), label = "envOrb1")
     val animOrb2 by animateColorAsState(orb2Col, tween(700), label = "envOrb2")
 
-    // Gentle low-power atmospheric drift (11s smooth cycle; minimal alpha in OLED Obsidian Pro)
     val infinite = rememberInfiniteTransition(label = "livingEnvDrift")
     val drift by infinite.animateFloat(
         initialValue = 0f,
@@ -427,7 +430,7 @@ fun rememberMidnightCountdownLabel(): String {
 }
 
 // ============================================================================
-// 2. DAILY WIN RIBBON (25% -> 50% -> 75% -> 100% CROWN + MIDNIGHT URGENCY)
+// 2. DAILY WIN RIBBON & ACTIVE ALARM BANNER
 // ============================================================================
 @Composable
 fun DailyWinRibbonCard(
@@ -499,7 +502,6 @@ fun DailyWinRibbonCard(
 
             Spacer(Modifier.height(9.dp))
 
-            // Luminous Gradient Progress Track
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,7 +525,6 @@ fun DailyWinRibbonCard(
 
             Spacer(Modifier.height(9.dp))
 
-            // 4 Interactive Milestone Checkpoints
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -754,6 +755,7 @@ fun AlphaTitaniumTopBar(
     val stats = vm.cachedCharacterStats.value
     val notifHealth = vm.notificationHealth.value
     val shields = vm.streakShields.intValue
+    val hasLinkedAutoSync = !vm.linkedAutoBackupUri.value.isNullOrBlank()
 
     Row(
         modifier = Modifier
@@ -862,12 +864,12 @@ fun AlphaTitaniumTopBar(
                 onClick = onOpenAnalytics
             )
             HeaderActionButton(
-                icon = if (vm.connectedGoogleEmail.value != null) {
+                icon = if (hasLinkedAutoSync || vm.connectedGoogleEmail.value != null) {
                     Icons.Default.CloudDone
                 } else {
                     Icons.Default.CloudUpload
                 },
-                tint = if (vm.connectedGoogleEmail.value != null) {
+                tint = if (hasLinkedAutoSync) {
                     AppColors.MintGlow
                 } else {
                     AppColors.ElectricViolet
@@ -1116,7 +1118,7 @@ fun ActiveFocusTimerBanner(
 }
 
 // ============================================================================
-// 4. LIVE-ANIMATED STUDIO BRAIN MOOD CARD & BRAIN WIDGET STUDIO MODAL
+// 4. MASTERPIECE STUDIO NEURAL BRAIN CHAMBER & FUTURISTIC WIDGET COMMAND CENTER
 // ============================================================================
 @Composable
 fun BrainMoodDashboardCard(
@@ -1126,107 +1128,229 @@ fun BrainMoodDashboardCard(
     val bgStart by animateColorAsState(Color(snapshot.bgStartHex), tween(550), label = "brainBg1")
     val bgEnd by animateColorAsState(Color(snapshot.bgEndHex), tween(550), label = "brainBg2")
     val borderCol by animateColorAsState(
-        Color(snapshot.borderHex).copy(alpha = 0.65f),
+        Color(snapshot.borderHex).copy(alpha = 0.72f),
         tween(550),
         label = "brainBorder"
+    )
+    val vitalityFrac by animateFloatAsState(
+        targetValue = (snapshot.vitalityPercent / 100f).coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "neuralVitality"
+    )
+    var tapPulseSignal by remember { mutableIntStateOf(0) }
+
+    val infinite = rememberInfiniteTransition(label = "neuralChamberGlow")
+    val chamberDrift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "chamberDrift"
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(Brush.linearGradient(listOf(bgStart, bgEnd)))
             .border(
-                width = 1.dp,
+                width = 1.2.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.35f), borderCol)
+                    listOf(Color.White.copy(alpha = 0.42f), borderCol, Color.White.copy(alpha = 0.10f))
                 ),
-                shape = RoundedCornerShape(26.dp)
+                shape = RoundedCornerShape(28.dp)
             )
             .studioBounceClick(onOpenWidgetStudio)
     ) {
-        Row(
+        // Ambient Neural Chamber Depth Light + Specular Horizon Sheen
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val glowCenter = Offset(w * (0.78f - 0.08f * chamberDrift), h * 0.50f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                    center = glowCenter,
+                    radius = (h * 0.95f).coerceAtLeast(1f)
+                ),
+                radius = h * 0.95f,
+                center = glowCenter,
+                blendMode = BlendMode.Screen
+            )
+            // Subtle futuristic HUD arc lines in background
+            drawArc(
+                color = Color.White.copy(alpha = 0.09f),
+                startAngle = -60f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(w * 0.52f, -h * 0.25f),
+                size = Size(h * 1.45f, h * 1.45f),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 18.dp, vertical = 15.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        color = Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Text(
-                            text = "🧠 MINDSTATE • ${snapshot.mood.badgeText}",
+                        Surface(
+                            color = Color.White.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = "🧠 NEURAL STUDIO • ${snapshot.mood.badgeText}",
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.6.sp,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (snapshot.peakStreakDays > 0) {
+                            Surface(
+                                color = AppColors.SolarGold.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "🔥 ${snapshot.peakStreakDays}d",
+                                    color = AppColors.SolarGold,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(7.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        RollingCounterText(
+                            text = snapshot.ratioText,
                             color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.6.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            fontSize = 31.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Column(modifier = Modifier.padding(bottom = 3.dp)) {
+                            Text(
+                                text = "${snapshot.vitalityPercent}% Vitality",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = snapshot.subtitleText,
+                                color = Color.White.copy(alpha = 0.80f),
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Text(
+                        text = snapshot.mood.neuralStateDesc,
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                // Interactive Tap-to-Pulse 3D Studio Brain Chamber Pod
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.18f))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                        .clickable { tapPulseSignal += 1 },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = snapshot.mood,
+                        transitionSpec = {
+                            (scaleIn(
+                                initialScale = 0.80f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                            ) + fadeIn(tween(260))) togetherWith fadeOut(tween(150))
+                        },
+                        label = "brainChamberMorph"
+                    ) { mood ->
+                        StudioBrainAnimatedCanvas(
+                            mood = mood,
+                            animateMotion = true,
+                            tapPulseSignal = tapPulseSignal,
+                            modifier = Modifier.size(88.dp)
                         )
                     }
-                    Text(
-                        text = "Widget Studio →",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
+            }
 
-                Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
 
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    RollingCounterText(
-                        text = snapshot.ratioText,
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = snapshot.subtitleText,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(bottom = 5.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = "${snapshot.headlineText.replace("\n", " ")}  •  ${snapshot.breakdownText}",
-                    color = Color.White.copy(alpha = 0.90f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            // Luminous Glass Neural Vitality Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.Black.copy(alpha = 0.28f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(vitalityFrac)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.White.copy(alpha = 0.85f), AppColors.MintGlow, AppColors.SolarGold)
+                            )
+                        )
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.height(7.dp))
 
-            AnimatedContent(
-                targetState = snapshot.mood,
-                transitionSpec = {
-                    (scaleIn(
-                        initialScale = 0.82f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                    ) + fadeIn(tween(260))) togetherWith fadeOut(tween(160))
-                },
-                label = "brainLiveMorph"
-            ) { mood ->
-                StudioBrainAnimatedCanvas(
-                    mood = mood,
-                    animateMotion = true,
-                    modifier = Modifier.size(86.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = snapshot.breakdownText,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Open Neural & Widget Studio →",
+                    color = Color.White,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }
@@ -1241,18 +1365,20 @@ fun BrainMoodWidgetStudioModal(
     val context = LocalContext.current
     val liveSnapshot = vm.cachedBrainSnapshot.value
     val selectedColorPref = vm.brainWidgetColorPref.value
+    val selectedSurface = vm.widgetSurfaceStyle.value
     var previewMoodOverride by remember { mutableStateOf<BrainMoodState?>(null) }
+    var tapPulseSignal by remember { mutableIntStateOf(0) }
 
-    val displayedSnapshot = remember(liveSnapshot, previewMoodOverride, selectedColorPref) {
+    val displayedSnapshot = remember(liveSnapshot, previewMoodOverride, selectedColorPref, selectedSurface) {
         previewMoodOverride?.let {
-            BrainMoodCalculator.buildPreviewSnapshot(it, selectedColorPref)
+            BrainMoodCalculator.buildPreviewSnapshot(it, selectedColorPref, selectedSurface)
         } ?: liveSnapshot
     }
 
     val bgStart by animateColorAsState(Color(displayedSnapshot.bgStartHex), tween(450), label = "studioBg1")
     val bgEnd by animateColorAsState(Color(displayedSnapshot.bgEndHex), tween(450), label = "studioBg2")
     val borderCol by animateColorAsState(
-        Color(displayedSnapshot.borderHex).copy(alpha = 0.6f),
+        Color(displayedSnapshot.borderHex).copy(alpha = 0.72f),
         tween(450),
         label = "studioBorder"
     )
@@ -1283,14 +1409,14 @@ fun BrainMoodWidgetStudioModal(
                 ) {
                     Column {
                         Text(
-                            text = "🧠 BRAIN WIDGET STUDIO",
+                            text = "🧠 NEURAL & WIDGET STUDIO",
                             color = AppColors.TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp
                         )
                         Text(
-                            text = "Reacts live to Habits, Tasks & Time of Day",
+                            text = "Tap the 3D Brain to pulse • Pin futuristic HUD widgets in 1 tap",
                             color = AppColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -1302,53 +1428,113 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(14.dp))
 
+                // Interactive Futuristic Live Brain HUD Widget Preview
                 Box(
                     modifier = Modifier
-                        .size(width = 258.dp, height = 258.dp)
+                        .size(width = 276.dp, height = 276.dp)
                         .clip(RoundedCornerShape(32.dp))
                         .background(Brush.linearGradient(listOf(bgStart, bgEnd)))
                         .border(
-                            width = 1.4.dp,
-                            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), borderCol)),
+                            width = 1.5.dp,
+                            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), borderCol)),
                             shape = RoundedCornerShape(32.dp)
                         )
-                        .padding(20.dp)
+                        .clickable { tapPulseSignal += 1 }
+                        .padding(18.dp)
                 ) {
-                    Column(modifier = Modifier.align(Alignment.TopStart)) {
-                        RollingCounterText(
-                            text = displayedSnapshot.ratioText,
-                            color = Color.White,
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = displayedSnapshot.subtitleText,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                    Column(modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "🧠 NEURAL HUD • ${displayedSnapshot.mood.badgeText} • ${displayedSnapshot.vitalityPercent}%",
+                                color = Color.White.copy(alpha = 0.90f),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(7.dp)) {
+                                    Text("🔇", fontSize = 10.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                                }
+                                Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(7.dp)) {
+                                    Text("↻", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            RollingCounterText(
+                                text = displayedSnapshot.ratioText,
+                                color = Color.White,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = displayedSnapshot.subtitleText,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(bottom = 5.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.30f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((displayedSnapshot.vitalityPercent / 100f).coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Brush.horizontalGradient(listOf(AppColors.CyberCyan, AppColors.MintGlow)))
+                            )
+                        }
                     }
 
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .width(114.dp)
+                            .width(116.dp)
                     ) {
                         Text(
                             text = displayedSnapshot.headlineText,
                             color = Color.White,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 21.sp
+                            lineHeight = 20.sp
                         )
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = displayedSnapshot.breakdownText,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 10.sp,
+                            color = Color.White.copy(alpha = 0.82f),
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = Color.White.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = "🚀 2m Ignite",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     AnimatedContent(
@@ -1365,20 +1551,22 @@ fun BrainMoodWidgetStudioModal(
                         StudioBrainAnimatedCanvas(
                             mood = mood,
                             animateMotion = true,
-                            modifier = Modifier.size(126.dp)
+                            tapPulseSignal = tapPulseSignal,
+                            modifier = Modifier.size(134.dp)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
 
+                // 1. Preview Brain States
                 StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "PREVIEW BRAIN REACTIONS",
+                            text = "PREVIEW NEURAL REACTIONS",
                             color = AppColors.TextSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -1395,7 +1583,10 @@ fun BrainMoodWidgetStudioModal(
                             items(BrainMoodState.entries) { mood ->
                                 FilterChip(
                                     selected = previewMoodOverride == mood,
-                                    onClick = { previewMoodOverride = mood },
+                                    onClick = {
+                                        previewMoodOverride = mood
+                                        tapPulseSignal += 1
+                                    },
                                     label = { Text(mood.label, fontSize = 11.sp) }
                                 )
                             }
@@ -1405,20 +1596,131 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(12.dp))
 
+                // 2. Futuristic Widget Glass Surface Style (Applies to ALL 3 Home Screen Widgets)
+                StudioGlassCard(cornerRadius = 20.dp, accentColor = AppColors.CyberCyan, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "WIDGET GLASS MATERIAL (ALL 3 WIDGETS)",
+                            color = AppColors.CyberCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WidgetSurfaceStyle.entries.forEach { style ->
+                                val active = selectedSurface == style
+                                Surface(
+                                    color = if (active) AppColors.CyberCyan.copy(alpha = 0.20f) else AppColors.BgSurface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (active) 1.2.dp else 0.8.dp,
+                                        color = if (active) AppColors.CyberCyan else AppColors.BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { vm.setWidgetSurfaceStyle(context, style) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = style.label,
+                                            color = if (active) Color.White else AppColors.TextSecondary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // 3. 1-Tap Pin Futuristic HUD Widgets to Home Screen
+                StudioGlassCard(cornerRadius = 20.dp, accentColor = AppColors.MintGlow, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Text(
+                            text = "🚀 PIN FUTURISTIC HUD WIDGETS (1-TAP)",
+                            color = AppColors.MintGlow,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
+                        )
+
+                        ProWidgetPinCardRow(
+                            emoji = "🧠",
+                            title = "Alpha Brain MindState Pro",
+                            subtitle = "512px HD Brain • Vitality Bar • 🚀 2m Ignite • 🔇 Silence",
+                            accent = AppColors.CyberCyan,
+                            onPin = {
+                                ProWidgetPinHelper.requestPinWidget(
+                                    context,
+                                    BrainMoodWidgetProvider::class.java,
+                                    "Alpha Brain MindState Pro"
+                                )
+                            }
+                        )
+
+                        ProWidgetPinCardRow(
+                            emoji = "⚡",
+                            title = "Alpha Habits Pro HUD",
+                            subtitle = "5 Habits • ⚡ Mini-Win • ✓ Full Complete/Stop • 🔇 Silence",
+                            accent = AppColors.MintGlow,
+                            onPin = {
+                                ProWidgetPinHelper.requestPinWidget(
+                                    context,
+                                    HabitWidgetProvider::class.java,
+                                    "Alpha Habits Pro HUD"
+                                )
+                            }
+                        )
+
+                        ProWidgetPinCardRow(
+                            emoji = "🎯",
+                            title = "Alpha Missions Pro HUD",
+                            subtitle = "5 Priority Missions • + Quick Add • Cancel Follow-Up Alarm",
+                            accent = AppColors.SolarGold,
+                            onPin = {
+                                ProWidgetPinHelper.requestPinWidget(
+                                    context,
+                                    TaskWidgetProvider::class.java,
+                                    "Alpha Missions Pro HUD"
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // 4. Good-Performance Color Palette
                 StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "GOOD-PERFORMANCE WIDGET THEME",
+                            text = "BRAIN WIDGET COLOR ACCENT",
                             color = AppColors.TextSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp
                         )
                         Text(
-                            text = "Turns deep crimson red automatically if tasks are still incomplete as the day ends.",
+                            text = "Shifts to urgent crimson automatically if items remain unfinished late at night.",
                             color = AppColors.TextMuted,
                             fontSize = 11.sp
                         )
@@ -1430,6 +1732,7 @@ fun BrainMoodWidgetStudioModal(
                                     BrainWidgetColorPref.EMERALD_GREEN -> AppColors.MintGlow
                                     BrainWidgetColorPref.SAPPHIRE_BLUE -> Color(0xFF3B82F6)
                                     BrainWidgetColorPref.COSMIC_PURPLE -> AppColors.ElectricViolet
+                                    BrainWidgetColorPref.OBSIDIAN_TITANIUM -> AppColors.Platinum
                                 }
 
                                 Row(
@@ -1482,28 +1785,70 @@ fun BrainMoodWidgetStudioModal(
 
                 Button(
                     onClick = {
-                        BrainMoodWidgetProvider.updateAllBrainWidgets(context)
-                        Toast.makeText(
-                            context,
-                            "🧠 Brain Mood Widget synced! Long-press home screen → Widgets → Alpha Brain Mood.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        ProWidgetPinHelper.updateAllAppWidgets(context)
+                        Toast.makeText(context, "✨ All 3 Home Screen HUD Widgets synced!", Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.MintGlow),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Widgets, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Sync Home Screen Widget Now", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    Text("Sync All Home Screen Widgets Now", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
     }
 }
 
+@Composable
+private fun ProWidgetPinCardRow(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onPin: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.BgSurface)
+            .border(0.8.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        ) {
+            Text(emoji, fontSize = 22.sp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(title, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(subtitle, color = AppColors.TextSecondary, fontSize = 10.5.sp, lineHeight = 14.sp)
+            }
+        }
+        Surface(
+            color = accent,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.studioBounceClick(onPin)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.PushPin, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Pin", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
 // ============================================================================
-// 5. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL
+// 5. DARK KNIGHT SENTINEL HERO CARD & ARMORY MODAL (Kept Intact)
 // ============================================================================
 @Composable
 fun SentinelHeroCard(
