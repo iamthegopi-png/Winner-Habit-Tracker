@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -72,14 +71,12 @@ import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1161,7 +1158,6 @@ fun BrainMoodDashboardCard(
             )
             .studioBounceClick(onOpenWidgetStudio)
     ) {
-        // Ambient Neural Chamber Depth Light + Specular Horizon Sheen
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
@@ -1176,7 +1172,6 @@ fun BrainMoodDashboardCard(
                 center = glowCenter,
                 blendMode = BlendMode.Screen
             )
-            // Subtle futuristic HUD arc lines in background
             drawArc(
                 color = Color.White.copy(alpha = 0.09f),
                 startAngle = -60f,
@@ -1276,7 +1271,6 @@ fun BrainMoodDashboardCard(
 
                 Spacer(Modifier.width(8.dp))
 
-                // Interactive Tap-to-Pulse 3D Studio Brain Chamber Pod
                 Box(
                     modifier = Modifier
                         .size(96.dp)
@@ -1312,7 +1306,6 @@ fun BrainMoodDashboardCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Luminous Glass Neural Vitality Bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1428,7 +1421,6 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Interactive Futuristic Live Brain HUD Widget Preview
                 Box(
                     modifier = Modifier
                         .size(width = 276.dp, height = 276.dp)
@@ -1442,7 +1434,11 @@ fun BrainMoodWidgetStudioModal(
                         .clickable { tapPulseSignal += 1 }
                         .padding(18.dp)
                 ) {
-                    Column(modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1559,7 +1555,6 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(14.dp))
 
-                // 1. Preview Brain States
                 StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1596,7 +1591,6 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(12.dp))
 
-                // 2. Futuristic Widget Glass Surface Style (Applies to ALL 3 Home Screen Widgets)
                 StudioGlassCard(cornerRadius = 20.dp, accentColor = AppColors.CyberCyan, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1646,7 +1640,6 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(12.dp))
 
-                // 3. 1-Tap Pin Futuristic HUD Widgets to Home Screen
                 StudioGlassCard(cornerRadius = 20.dp, accentColor = AppColors.MintGlow, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1706,7 +1699,6 @@ fun BrainMoodWidgetStudioModal(
 
                 Spacer(Modifier.height(12.dp))
 
-                // 4. Good-Performance Color Palette
                 StudioGlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1821,7 +1813,9 @@ private fun ProWidgetPinCardRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
         ) {
             Text(emoji, fontSize = 22.sp)
             Spacer(Modifier.width(10.dp))
