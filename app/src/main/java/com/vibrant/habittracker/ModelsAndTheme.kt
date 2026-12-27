@@ -123,6 +123,8 @@ enum class StudioSoundPreset(
 data class StudioAudioPrefs(
     val loudBoostEnabled: Boolean = true,
     val silenceOnHardwareKeys: Boolean = true,
+    val autoSnoozeOnHardwareKey: Boolean = true,
+    val hardwareSnoozeMinutes: Int = 15,
     val followUpNudgeEnabled: Boolean = true,
     val vibrateOnAlarm: Boolean = true,
     val defaultSoundUri: String = "",
@@ -135,6 +137,7 @@ data class BackupSnapshotInfo(
     val timestampLabel: String,
     val summary: String,
     val sizeKb: String,
+    val mediaCount: Int = 0,
     val isPreRestoreSafety: Boolean = false
 )
 
@@ -193,24 +196,45 @@ enum class SanctuaryReadingTheme(
 }
 
 // ============================================================================
-// 2. STUDIO BRAIN MOOD, NEURAL TELEMETRY & PRO WIDGET MODELS
+// 2. AETHER NEURAL CORTEX & KINETIC WIDGET MODELS
 // ============================================================================
 enum class BrainMoodState(
     val label: String,
     val badgeText: String,
-    val neuralStateDesc: String
+    val neuralStateDesc: String,
+    val frequencyLabel: String
 ) {
-    RADIANT_HAPPY("Peak Mind", "THRIVING", "Peak Synaptic Flow • All systems radiant"),
-    FOCUSED_GOOD("Locked In", "ON TRACK", "High Clarity • Momentum building steadily"),
-    TIRED_SLIPPING("Slipping", "HURRY UP", "Neural Drift • Launch a 2-Min Ignition now"),
-    ROTTEN_SAD("Exhausted", "AT RISK", "Critical Dip • Rescue with 1 Mini-Win today")
+    RADIANT_HAPPY(
+        label = "Peak Flow",
+        badgeText = "GAMMA PEAK",
+        neuralStateDesc = "Peak Synaptic Flow • All neural channels optimal",
+        frequencyLabel = "42 Hz Gamma"
+    ),
+    FOCUSED_GOOD(
+        label = "Locked In",
+        badgeText = "BETA SYNC",
+        neuralStateDesc = "High Clarity • Momentum compounding steadily",
+        frequencyLabel = "24 Hz Beta"
+    ),
+    TIRED_SLIPPING(
+        label = "Drifting",
+        badgeText = "DRIFT ALERT",
+        neuralStateDesc = "Attention Drift • Launch a 2-Min Ignition now",
+        frequencyLabel = "11 Hz Alpha"
+    ),
+    ROTTEN_SAD(
+        label = "Critical",
+        badgeText = "DECAY RISK",
+        neuralStateDesc = "Streak At Risk • Rescue with 1 Mini-Win before midnight",
+        frequencyLabel = "4 Hz Theta"
+    )
 }
 
 enum class BrainWidgetColorPref(val label: String) {
-    AUTO_DYNAMIC("Auto (Blue → Purple → Emerald)"),
-    EMERALD_GREEN("Emerald Radiance"),
-    SAPPHIRE_BLUE("Sapphire Glass"),
-    COSMIC_PURPLE("Cosmic Violet"),
+    AUTO_DYNAMIC("Auto (Sapphire → Violet → Emerald)"),
+    EMERALD_GREEN("Biomorphic Emerald"),
+    SAPPHIRE_BLUE("Neural Sapphire"),
+    COSMIC_PURPLE("Astral Violet"),
     OBSIDIAN_TITANIUM("Obsidian Titanium")
 }
 
@@ -218,7 +242,7 @@ enum class WidgetSurfaceStyle(
     val label: String,
     val description: String
 ) {
-    VIVID_STUDIO("Vivid Studio", "Rich multi-stop studio gradient surfaces"),
+    VIVID_STUDIO("Spatial Dark", "Deep Apple-grade studio surface with luminous rim"),
     FROSTED_GLASS("Frosted Glass", "Translucent VisionOS-style glass backdrop"),
     PURE_OLED("Pure OLED", "Pitch-black luxury frame for OLED displays")
 }
@@ -238,6 +262,7 @@ data class BrainMoodSnapshot(
     val subtitleText: String,
     val headlineText: String,
     val breakdownText: String,
+    val urgencyText: String,
     val bgStartHex: Long,
     val bgEndHex: Long,
     val borderHex: Long,
@@ -275,7 +300,7 @@ enum class ObstacleType(
         label = "Forgot / Busy",
         emoji = "⏰",
         colorHex = 0xFF38BDF8,
-        counterStrategy = "Attach a loud custom alarm + 15m follow-up nudge and anchor it to an existing routine."
+        counterStrategy = "Attach a loud custom alarm + hardware auto-snooze and anchor it to an existing routine."
     ),
     LOW_MOTIVATION(
         label = "Zero Mood",
